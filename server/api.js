@@ -1356,12 +1356,14 @@ route('POST', '/api/reports', ({ user, body, ctx }) => {
 // Admin: review queue, takedowns, reports, orders, creators, email outbox
 // ======================================================================
 const userBrief = (id) => { const u = id ? db.get('users', id) : null; return u ? { id: u.id, name: u.displayName, email: u.email ?? null, verified: emailVerified(u), creator: u.creator?.status ?? null } : null; };
+const canPin = (g) => listingOf(g) === 'live' && g.status === 'released' && !!g.currentVersionId;
 function adminGame(g) {
   const ver = g.currentVersionId ? db.get('gameVersions', g.currentVersionId) : null;
   return {
     id: g.id, title: g.title, listing: listingOf(g), source: g.source, sample: isSample(g), priceCents: g.priceCents, media: g.media,
     creator: userBrief(g.publishedBy), submittedAt: g.submittedAt ?? g.createdAt, shortDescription: g.shortDescription, tags: g.tags, builtWith: g.builtWith ?? [],
     version: ver ? { id: ver.id, version: ver.version, sizeBytes: ver.sizeBytes, fileCount: ver.files.length, notes: ver.notes, review: ver.review ?? 'approved' } : null,
+    pinned: !!g.pinnedAt, canPin: canPin(g), needsFix: visibleRankings().byGame.get(g.id)?.status === 'needs_fix',
     sales: salesSummary(g.id), openReports: db.filter('reports', (r) => r.gameId === g.id && r.status === 'open').length,
     history: (g.moderation ?? []).slice(-10),
   };
@@ -1405,6 +1407,14 @@ route('POST', '/api/admin/games/:id/:action', ({ user, session, params, body, ct
       break;
     case 'restore':
       db.update(g, { listing: 'live' }); moderate(g, 'restored', user.id, note);
+      break;
+    // Pin to / unpin from the front of the home page carousel (see server/ranking.js).
+    case 'feature':
+      if (!canPin(g)) fail(409, 'Only live, playable games can be featured');
+      if (!g.pinnedAt) db.update(g, { pinnedAt: db.now() });
+      break;
+    case 'unfeature':
+      db.update(g, { pinnedAt: null });
       break;
     default: fail(404, 'Unknown action');
   }

@@ -1161,6 +1161,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 /* ---------- status pills (moderation, orders) ---------- */
 .lst { display: inline-flex; align-items: center; font: 700 10.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px; border-radius: 999px; vertical-align: middle; white-space: nowrap; }
 .lst-live { color: var(--play-2); background: #2de2ff18; border: 1px solid #2de2ff55; }
+.lst-pinned { color: var(--hot-2); background: #ff3ea514; border: 1px solid #ff3ea555; }
 .lst-pending { color: var(--mixed); background: #ffc85714; border: 1px solid #ffc85755; }
 .lst-removed, .lst-rejected { color: #ff8aa0; background: #ff547014; border: 1px solid #ff547055; }
 .mg-modnote { display: block; font-size: 12px; color: #ffb3c2; margin: 3px 0; }

@@ -238,11 +238,14 @@ function compute(now, includeDemo = true) {
   const addedAt = (x) => Date.parse(x.g.source === 'published' && x.g.createdAt ? x.g.createdAt : `${x.g.releaseDate}T00:00:00Z`) || 0;
   const justAdded = [...visible].filter((x) => now - addedAt(x) < RANK.featuredNewDays * DAY).sort((a, b) => addedAt(b) - addedAt(a)).slice(0, RANK.featuredNewSlots);
 
+  // Admin → Games → "Feature on home page": an admin's choice beats age, score and the health gate
+  // (the Games tab warns about errors). Newest pin first. Only games in byGame: live and playable.
+  const pinned = games.filter((x) => x.g.pinnedAt).sort((a, b) => b.g.pinnedAt.localeCompare(a.g.pinnedAt));
   const trending = [...visible].filter((x) => x.r.status !== 'listed').sort(by((x) => x.r.trend));
   const gems = promoted.filter((x) => x.r.quality >= 55 && x.r.players28 < reachMedian / 2).sort(by((x) => x.r.quality));
   const shelves = {
-    // Newest arrivals lead the carousel, then the best-performing promoted games.
-    featured: ids([...justAdded, ...[...promoted].sort(by((x) => 0.7 * x.r.score + 0.3 * x.r.trend)).filter((x) => !justAdded.includes(x))], 6),
+    // Games pinned by an admin lead the carousel, then newest arrivals, then the best-performing promoted games.
+    featured: ids([...new Set([...pinned, ...justAdded, ...[...promoted].sort(by((x) => 0.7 * x.r.score + 0.3 * x.r.trend))])], 6),
     // Games in their discovery window first (fewest players first, rotated hourly), then recent releases.
     new: ids([
       ...visible.filter((x) => x.r.status === 'new').sort((a, b) => a.r.window.players - b.r.window.players || jitter(a.id) - jitter(b.id)),

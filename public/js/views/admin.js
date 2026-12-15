@@ -101,18 +101,18 @@ async function renderGames(el, q = '') {
     <table class="adm-table"><thead><tr><th>Game</th><th>Status</th><th>Creator</th><th>Sales</th><th>Reports</th><th></th></tr></thead><tbody>
     ${rows.map((g) => `<tr>
       <td><a href="/app/${esc(g.id)}" data-link><b>${esc(g.title)}</b></a>${g.sample ? ' <span class="sample-pill">Sample</span>' : ''}<div class="muted small">v${esc(g.version?.version ?? '—')} · ${price(g.priceCents)}</div></td>
-      <td>${listingPill(g.listing)}</td>
+      <td>${listingPill(g.listing)}${g.pinned ? ' <span class="lst lst-pinned">Featured</span>' : ''}${g.needsFix ? '<div class="muted small">Many recent plays hit errors</div>' : ''}</td>
       <td>${esc(g.creator?.name ?? (g.sample ? 'Sample content' : '—'))}<div class="muted small">${esc(g.creator?.email ?? '')}</div></td>
       <td>${g.sales.count}${g.sales.refunds ? ` <span class="muted small">(${g.sales.refunds} refunded)</span>` : ''}</td>
       <td>${g.openReports || ''}</td>
-      <td class="adm-row-actions">${g.listing === 'live' ? `<button class="btn btn-danger btn-sm" data-g="${esc(g.id)}" data-act="takedown">Take down</button>` : g.listing === 'removed' ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="restore">Restore</button>` : `<button class="btn btn-play btn-sm" data-g="${esc(g.id)}" data-act="approve">Approve</button>`}</td>
+      <td class="adm-row-actions">${g.pinned ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="unfeature">Stop featuring</button> ` : g.canPin ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="feature">Feature on home page</button> ` : ''}${g.listing === 'live' ? `<button class="btn btn-danger btn-sm" data-g="${esc(g.id)}" data-act="takedown">Take down</button>` : g.listing === 'removed' ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="restore">Restore</button>` : `<button class="btn btn-play btn-sm" data-g="${esc(g.id)}" data-act="approve">Approve</button>`}</td>
     </tr>`).join('')}</tbody></table>`;
   el.querySelector('#gSearch').onsubmit = (e) => { e.preventDefault(); renderGames(el, e.target.q.value.trim()); };
   el.onclick = async (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const note = b.dataset.act === 'takedown' ? await withNote('Take this game off the store?', { label: 'Reason (kept in the moderation log)', cta: 'Take down', danger: true }) : '';
     if (note === null) return;
-    try { await api.admin.gameAction(b.dataset.g, b.dataset.act, note); toast('Done', { kind: 'ok' }); await loadCatalog(); renderGames(el, q); } catch (err) { toast(esc(err.message), { kind: 'error' }); }
+    try { await api.admin.gameAction(b.dataset.g, b.dataset.act, note); toast({ feature: 'Featured first on the home page', unfeature: 'No longer pinned to the home page' }[b.dataset.act] ?? 'Done', { kind: 'ok' }); await loadCatalog(); renderGames(el, q); } catch (err) { toast(esc(err.message), { kind: 'error' }); }
   };
 }
 

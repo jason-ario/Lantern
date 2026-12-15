@@ -9,13 +9,21 @@ process.env.DATA_DIR = tmp;
 process.env.PACKAGE_SIGNING_KEY = '';
 const { initSigning } = await import('../server/signing.js');
 const db = await import('../server/db.js');
-const { seed } = await import('../server/seed.js');
+const { seed, syncSeedCatalog } = await import('../server/seed.js');
 const { rankings, creatorRank, RANK } = await import('../server/ranking.js');
 initSigning();
 db.open(path.join(tmp, 'db.json'), seed);
 
 const results = [];
 const check = (name, ok, detail = '') => { results.push(!!ok); console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+const samples = () => db.filter('games', (g) => g.source === 'seed');
+check('Sample games are free', samples().length > 10 && samples().every((g) => g.priceCents === 0));
+db.update(db.get('games', 'hollow-lantern'), { priceCents: 1499 });
+const paidGame = db.insert('games', { id: 'real-paid', source: 'published', priceCents: 499 });
+syncSeedCatalog();
+check('…also in a database that still has the old prices, and creators’ prices are left alone', db.get('games', 'hollow-lantern').priceCents === 0 && paidGame.priceCents === 499);
+db.remove('games', (g) => g.id === 'real-paid');
 
 const NOW = Date.now(), DAY = 86400e3;
 const iso = (ms) => new Date(ms).toISOString();
@@ -90,6 +98,17 @@ check('Featured carousel: newest arrivals first, then promoted games', R.shelves
 check('Seeded demo-catalog games rank from their baseline', r('voidrunner').baseline && ['promoted', 'listed'].includes(r('voidrunner').status));
 const cr = creatorRank(r('shallow'), R.platform);
 check('Creators get a per-signal breakdown vs. promoted games', cr.factors.length === 5 && cr.factors.every((f) => typeof f.value === 'number' && typeof f.platform === 'number') && cr.factors.find((f) => f.key === 'hook').observed === 0);
+
+// Pinned by an admin: leads the carousel whatever its age, score or health; taken-down games never do.
+db.update(db.get('games', 'shallow'), { pinnedAt: iso(NOW - 2000) });
+db.update(db.get('games', 'broken'), { pinnedAt: iso(NOW - 1000) });
+db.update(db.get('games', 'selfie'), { pinnedAt: iso(NOW), listing: 'removed' });
+const P = rankings({ fresh: true }).shelves;
+check('Pinned games lead the carousel, newest pin first', P.featured.slice(0, 2).join() === 'broken,shallow' && P.featured.length === 6 && new Set(P.featured).size === 6, P.featured.join(','));
+check('Pinning only affects the carousel', !P.trending.includes('shallow') && !P.trending.includes('broken') && !P.top.includes('broken'));
+check('A pinned game that is taken down is not featured', !P.featured.includes('selfie'));
+for (const id of ['shallow', 'broken', 'selfie']) db.update(db.get('games', id), { pinnedAt: null, listing: null });
+check('Unpinning puts the carousel back', rankings({ fresh: true }).shelves.featured.join() === R.shelves.featured.join());
 
 // Small samples can't make or break a game: 3 players who love it vs 3 who don't.
 game('tinyA'); game('tinyB');

@@ -42,12 +42,12 @@ export async function render(root, [id], query) {
     }
     if (g.demo) {
       html += `<div class="buy-box demo-box"><div class="bb-title">Try ${esc(g.title)} instantly</div>
-        <div class="bb-row"><span class="muted">No download, no install. A ${g.demo.minutes}-minute demo, and your progress carries over if you buy.</span>
+        <div class="bb-row"><span class="muted">No download, no install. A ${g.demo.minutes}-minute demo, and your progress carries over if you ${g.priceCents ? 'buy' : 'keep it'}.</span>
         <a class="btn btn-demo btn-lg" href="/play/${esc(g.id)}?demo=1" data-link>${icons.play} Try demo</a></div></div>`;
     }
-    html += `<div class="buy-box"><div class="bb-title">Buy ${esc(g.title)}</div>
+    html += `<div class="buy-box"><div class="bb-title">${g.priceCents ? 'Buy' : 'Get'} ${esc(g.title)}</div>
       <div class="bb-row"><span class="muted">${g.version?.placeholder ? 'Prototype: this title launches a placeholder build.' : 'Yours forever. Plays in any browser today, desktop app soon.'}</span>
-      <div class="bb-actions"><div class="bb-price">${price(g.priceCents)}</div><button class="btn btn-buy btn-lg" data-buy>Buy</button></div></div></div>`;
+      <div class="bb-actions"><div class="bb-price">${price(g.priceCents)}</div><button class="btn btn-buy btn-lg" data-buy>${g.priceCents ? 'Buy' : 'Add to library'}</button></div></div></div>`;
     return html;
   };
 

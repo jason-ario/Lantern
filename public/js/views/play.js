@@ -38,7 +38,7 @@ export async function render(root, [id], query) {
       <div class="rt-status">
         <span class="rt-save" id="rtSave">${icons.cloud}<span>Cloud save ready</span></span>
         <span class="rt-time" id="rtTime">${icons.clock}<span>0:00</span></span>
-        ${mode === 'demo' ? `<button class="rt-btn rt-buy" id="rtBuy">Buy · ${price(g.priceCents)}</button>` : ''}
+        ${mode === 'demo' ? `<button class="rt-btn rt-buy" id="rtBuy">${g.priceCents ? `Buy · ${price(g.priceCents)}` : 'Get it free'}</button>` : ''}
         <button class="rt-btn" id="rtFull" title="Fullscreen">${icons.expand}</button>
       </div>
     </div>
@@ -140,8 +140,8 @@ export async function render(root, [id], query) {
     const v = showVeil(`<div class="rt-demo-end">
       <div class="rde-art" style="background-image:url('${esc(g.media.header)}')">${logo(g, 'md')}</div>
       <h2>Your demo has ended</h2>
-      <p>Everything you've done so far is saved. Buy ${esc(g.title)} and pick up exactly where you left off.</p>
-      <div class="rde-actions"><button class="btn btn-buy btn-lg" data-buy>Buy · ${price(g.priceCents)}</button><button class="btn btn-ghost" data-quit>Save &amp; quit</button></div>
+      <p>Everything you've done so far is saved. ${g.priceCents ? `Buy ${esc(g.title)}` : `Add ${esc(g.title)} to your library for free`} and pick up exactly where you left off.</p>
+      <div class="rde-actions"><button class="btn btn-buy btn-lg" data-buy>${g.priceCents ? `Buy · ${price(g.priceCents)}` : 'Get it free'}</button><button class="btn btn-ghost" data-quit>Save &amp; quit</button></div>
     </div>`);
     v.querySelector('[data-buy]').onclick = () => openCheckout(g, { inGame: true, onPurchased: unlockFull, onBeforeRedirect: () => quit({ navigate: false }) });
     v.querySelector('[data-quit]').onclick = () => quit();

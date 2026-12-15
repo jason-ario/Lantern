@@ -64,6 +64,11 @@ const DEMO_MODES = ['off', 'admins', 'everyone'];
 export const DEMO_CONTENT_DEFAULT = DEMO_MODES.includes(env.DEMO_CONTENT) ? env.DEMO_CONTENT : (IS_PROD ? 'off' : 'everyone');
 export const DEMO_CONTENT_MODES = DEMO_MODES;
 
+// Sample games are free for everyone: most of them only open a placeholder, so they must never
+// take real money. SAMPLE_PRICES=1 brings back the catalog's pretend prices (used by the tests
+// to exercise checkout). Never set it on the live site.
+export const SAMPLE_PRICES = env.SAMPLE_PRICES === '1';
+
 // Creator revenue share (planned payout policy): creators keep this fraction of
 // each sale's net revenue (after payment processing fees, taxes and refunds).
 export const CREATOR_SHARE = Math.min(1, Math.max(0, Number(env.CREATOR_SHARE ?? 0.9)));

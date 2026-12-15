@@ -60,7 +60,7 @@ function preview(g) {
 }
 
 export async function render(root) {
-  // Every shelf is algorithmic (see server/ranking.js); nothing here is hand-picked.
+  // Shelves are algorithmic (see server/ranking.js), except games an admin pins to the front of Featured.
   const feat = shelf('featured').length ? shelf('featured') : released().slice(0, 5);
   const fresh = shelf('new');
   const demos = released().filter((g) => g.demo && g.rank?.status !== 'needs_fix' && g.rank?.status !== 'listed').sort(byDiscovery).slice(0, 6);
@@ -173,7 +173,7 @@ export async function render(root) {
 
     <section class="block">
       <div class="tabs" role="tablist">
-        <button class="on" data-tab="top">Top sellers</button><button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
+        ${tabs.top.length ? '<button data-tab="top">Top sellers</button>' : ''}<button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
       </div>
       <div class="tabbed">
         <div class="tab-list" id="tabList"></div>
@@ -297,7 +297,7 @@ export async function render(root) {
     $$('#tabList .list-row', root).forEach((r) => r.classList.toggle('hot', r === row));
     $('#tabPreview', root).innerHTML = preview(state.byId.get(row.dataset.preview));
   });
-  showTab('top');
+  showTab(tabs.top.length ? 'top' : 'played'); // no paid games on the store: nothing to rank by sales
 
   return () => { clearInterval(timer); stopVideo(); };
 }

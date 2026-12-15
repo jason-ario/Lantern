@@ -15,7 +15,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-test-'));
 const servers = [];
 async function startServer(port, env = {}) {
-  const child = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: path.join(tmp, `data-${port}`), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, SAMPLE_PRICES: '1', PORT: String(port), DATA_DIR: path.join(tmp, `data-${port}`), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   servers.push(child);
   let log = '';
   child.stdout.on('data', (d) => { log += d; });

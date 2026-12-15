@@ -264,6 +264,14 @@ try {
   check('Creator dashboard shows the reviewer note', mg.moderation.listing === 'rejected' && mg.moderation.lastNote.note.includes('pause'));
   await admin.api('POST', `/api/admin/games/${gid}/approve`, { note: 'Looks great' });
   check('Approval puts the game in the store', (await player.api('GET', '/api/catalog')).body.games.some((g) => g.id === gid));
+  check('Players can’t feature a game', (await player.api('POST', `/api/admin/games/${gid}/feature`)).status === 403 && (await creator.api('POST', `/api/admin/games/${gid}/feature`)).status === 403);
+  await admin.page.goto(`${BASE}/admin?tab=games`);
+  await admin.page.click(`[data-g="${gid}"][data-act="feature"]`);
+  await admin.page.waitForSelector(`[data-g="${gid}"][data-act="unfeature"]`);
+  check('Admin can feature a game from the Games tab', (await player.api('GET', '/api/catalog')).body.shelves.featured[0] === gid && !!(await admin.page.$('.lst-pinned')));
+  await admin.page.click(`[data-g="${gid}"][data-act="unfeature"]`);
+  await admin.page.waitForSelector(`[data-g="${gid}"][data-act="feature"]`);
+  check('…and stop featuring it', !(await admin.api('GET', '/api/admin/games')).body.find((x) => x.id === gid).pinned && admin.errors.length === 0, admin.errors.join(' | '));
   check('Approval emails the creator', !!(await lastMailTo('maker@example.com', /is live/)));
 
   // ---------- updates are reviewed ----------

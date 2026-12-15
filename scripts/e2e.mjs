@@ -1,6 +1,7 @@
 // End-to-end check of the primary flow with Playwright.
 //   node scripts/e2e.mjs [baseUrl] [screenshotDir]
 // Requires `playwright` to be resolvable (npm i -D playwright) and a running server.
+// Start that server with SAMPLE_PRICES=1: this flow buys Voidrunner, and samples are free otherwise.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 
