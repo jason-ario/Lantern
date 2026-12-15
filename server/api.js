@@ -503,6 +503,8 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
   // Without them the cover stands in, or generated art when there's no cover either.
   const header = body.header ? saveImage(gameId, 'header', body.header) : body.cover ? cover : saveSvg(gameId, 'header', art('header', { seed: title, motif, palette }));
   const hero = body.hero ? saveImage(gameId, 'hero', body.hero) : body.header ? header : body.cover ? cover : saveSvg(gameId, 'hero', art('hero', { seed: title, motif, palette }));
+  // Featured art (≈1780×840): shown as-is in the store's featured slot, so it carries its own logo. The banner stands in without it.
+  const featuredArt = body.featuredArt ? saveImage(gameId, 'featured', body.featuredArt) : null;
   const shots = (Array.isArray(body.screenshots) ? body.screenshots : []).slice(0, 6).map((s, i) => saveImage(gameId, `shot${i + 1}`, s));
   if (!shots.length) for (let i = 1; i <= 3; i++) shots.push(saveSvg(gameId, `shot${i}`, art('shot', { seed: `${title}${i}`, motif, palette })));
 
@@ -516,7 +518,7 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
     releaseDate: db.now().slice(0, 10), status: 'released', rating: null, stats: { sales: 0, trend: 100 },
     featured: false, demo: body.demo ? { minutes: 5 } : null,
     logo: { font: 'Barlow Condensed', weight: 700, color: '#ffffff', case: 'upper', spacing: '.06em' },
-    media: { cover, header, hero, screenshots: shots }, blurb: 'Fresh off the prompt', currentVersionId: null,
+    media: { cover, header, hero, ...(featuredArt ? { featured: featuredArt } : {}), screenshots: shots }, blurb: 'Fresh off the prompt', currentVersionId: null,
     builtWith: vibeInfo.builtWith, vibe: vibeInfo.vibe,
     source: 'published', publishedBy: user.id, createdAt: db.now(),
     // Moderation: creators' games wait for review; admins' own uploads go straight live.
@@ -858,13 +860,13 @@ route('PATCH', '/api/creator/games/:id', async ({ user, session, params, body })
   if (body?.builtWith !== undefined || body?.vibe !== undefined) {
     try { const v = cleanVibe(body.builtWith ?? g.builtWith, body.vibe ?? g.vibe); patch.builtWith = v.builtWith; patch.vibe = v.vibe; } catch (e) { fail(400, e.message); }
   }
-  // Store art: any of cover / header / hero, and screenshots (replaces the whole set).
+  // Store art: any of cover / header / hero / featured, and screenshots (replaces the whole set).
   // New files get a fresh name so browsers and caches pick them up straight away.
   const m = body?.media;
   if (m && typeof m === 'object') {
     const stamp = Date.now().toString(36);
     const media = { ...g.media };
-    for (const k of ['cover', 'header', 'hero']) if (m[k]) media[k] = saveImage(g.id, `${k}-${stamp}`, m[k]);
+    for (const k of ['cover', 'header', 'hero', 'featured']) if (m[k]) media[k] = saveImage(g.id, `${k}-${stamp}`, m[k]);
     // Each entry is either a new image (data URL) or one of the game's current screenshot
     // URLs, so creators can reorder, drop and add screenshots without re-uploading the rest.
     if (Array.isArray(m.screenshots) && m.screenshots.length) {
@@ -1075,7 +1077,7 @@ export async function missingUploads({ fresh = false } = {}) {
     if (ver?.version && !fs.existsSync(path.join(BUILTIN_PACKAGES_DIR, g.id, ver.version))
       && await gone(path.join(PUBLISHED_PACKAGES_DIR, g.id, ver.version, 'manifest.json'), `packages/${g.id}/${ver.version}/manifest.json`)) missing.push(`game build ${ver.version}`);
     const media = g.media ?? {};
-    const urls = [media.cover, media.header, media.hero, media.trailer, ...(media.screenshots ?? [])].filter((u) => typeof u === 'string' && u.startsWith('/user-media/'));
+    const urls = [media.cover, media.header, media.hero, media.featured, media.trailer, ...(media.screenshots ?? [])].filter((u) => typeof u === 'string' && u.startsWith('/user-media/'));
     const lost = [];
     for (const u of urls) {
       const rel = decodeURIComponent(u.slice('/user-media/'.length));
@@ -1085,7 +1087,7 @@ export async function missingUploads({ fresh = false } = {}) {
     const shots = lost.filter((u) => (media.screenshots ?? []).includes(u)).length;
     if (shots) missing.push(`${shots} screenshot${shots === 1 ? '' : 's'}`);
     const art = lost.filter((u) => u !== media.trailer && !(media.screenshots ?? []).includes(u)).length;
-    if (art) missing.push(`${art} store image${art === 1 ? '' : 's'} (cover/header/banner)`);
+    if (art) missing.push(`${art} store image${art === 1 ? '' : 's'} (cover/header/banner/featured art)`);
     if (missing.length) out.push({ id: g.id, title: g.title, missing });
   }
   missingCache = { at: Date.now(), value: out };

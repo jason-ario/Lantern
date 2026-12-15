@@ -165,6 +165,7 @@ On the Publish page, provide:
 - A price, a short description and a longer description
 - Up to 8 tags
 - Key art: one PNG, JPG or WebP image up to 8 MB, cropped for the capsule, header and banner, so keep the subject centred
+- **Featured art** (optional): 1780×840 with your game's logo on it. If your game is featured on the store home, this picture is shown exactly as you made it, with nothing printed over it. Without it, the banner is used. Leave the logo off the banner and header: those pages add it for you
 - Up to 6 screenshots, 16:9 at 1280×720 or larger. Reorder, remove or add them any time from **Edit store page** (drag them, or use the arrows)
 - Optional trailer: MP4 (H.264 + AAC) or WebM, 16:9, up to 200 MB. It always plays first on your store page, and when your game is in the Featured slot on the store home it plays there instead of the banner (muted until the player turns sound on). Upload or replace it at publish time or from **Edit store page**
 - Whether to offer the demo

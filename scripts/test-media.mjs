@@ -154,6 +154,28 @@ try {
   await page.waitForSelector('.game-page');
   check('Leaving the store stops the trailer', await page.evaluate(() => window.__featVideo.paused && !document.querySelector('.feat-video')));
 
+  // ---------- featured art: its own picture for the featured slot ----------
+  const noVideo = await b.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } }); const nv = await noVideo.newPage();
+  const slot = async () => {
+    await nv.goto(`${BASE}/store`); await nv.waitForSelector(`#featMain[href="/app/${gid}"]`);
+    return nv.evaluate(() => { const m = document.querySelector('#featMain'); return { bg: m.style.backgroundImage, text: m.textContent.trim(), label: m.getAttribute('aria-label'), side: document.querySelector('.fs-title').textContent, desc: document.querySelector('.fs-desc').textContent }; });
+  };
+  const heroUrl = (await api('GET', `/api/games/${gid}`)).body.media.hero;
+  const plain = await slot();
+  check('Featured slot: without featured art the banner is shown', plain.bg.includes(heroUrl), JSON.stringify(plain));
+  check('Featured slot: no title is printed over the picture; it is in the side panel and the link label', plain.text === '' && plain.side === 'Reel Test' && plain.label === 'Reel Test', JSON.stringify(plain));
+  const fa = await api('PATCH', `/api/creator/games/${gid}`, { media: { featured: png(120, 0, 120) } });
+  const faUrl = fa.body.game?.media?.featured;
+  check('Featured art can be added from Edit store page (API)', fa.status === 200 && /\/featured-\w+\.png$/.test(faUrl ?? ''), fa.body?.error);
+  check('…without touching the banner, and the featured slot uses it', fa.body.game.media.hero === heroUrl && (await slot()).bg.includes(faUrl));
+  const faFile = path.join(tmp, 'data', 'media', gid, path.basename(faUrl));
+  fs.renameSync(faFile, `${faFile}.away`);
+  check('Missing featured art is reported to the admin', ((await api('GET', '/api/admin/settings')).body.missingFiles ?? []).some((m) => m.id === gid && m.missing.some((f) => /featured art/.test(f))));
+  fs.renameSync(`${faFile}.away`, faFile);
+  await noVideo.close();
+  const pub2 = await api('POST', '/api/publish', { title: 'Art Test', priceCents: 0, tags: ['Arcade'], builtWith: ['claude-code'], package: pkg, featuredArt: png(1, 2, 3) });
+  check('Featured art can be sent when publishing', /\/featured\.png$/.test((await api('GET', `/api/games/${pub2.body.gameId}`)).body.media?.featured ?? ''), pub2.body?.error);
+
   // Reduced motion: banner only.
   const rm = await b.newContext({ reducedMotion: 'reduce' }); const rmp = await rm.newPage();
   await rmp.goto(`${BASE}/store`); await rmp.waitForSelector('#featMain');
@@ -218,11 +240,13 @@ try {
   check('New screenshots can be added in the manager', (await urls()).length === 4);
   await page.setInputFiles('#trailerEdit input[type=file]', { name: 'new-trailer.webm', mimeType: 'video/webm', buffer: webm2 });
   check('Choosing a new trailer shows it will upload on save', /new-trailer\.webm/.test(await page.textContent('#trailerEdit')));
+  await page.setInputFiles('input[name=mFeatured]', { name: 'feat.png', mimeType: 'image/png', buffer: Buffer.from(png(9, 99, 9).split(',')[1], 'base64') });
   const want = (await urls()).map((x) => /url\("?([^")]+)"?\)/.exec(x)[1]);
   await page.click('#editSave');
   await page.waitForSelector('#editForm', { state: 'detached' });
   const after = (await api('GET', `/api/games/${gid}`)).body.media;
   check('Saving keeps the new screenshot order', after.screenshots.length === 4 && after.screenshots.slice(0, 3).join() === want.slice(0, 3).join(), JSON.stringify(after.screenshots));
+  check('Saving replaces the featured art', after.featured && after.featured !== faUrl, after.featured);
   check('Saving uploads the new trailer', after.trailer && after.trailer !== up2.body.trailer && after.trailer.endsWith('.webm'));
 
   await page.click(`[data-edit="${gid}"]`);
@@ -237,6 +261,7 @@ try {
   // ---------- Publish form: trailer + screenshot manager ----------
   await page.goto(`${BASE}/publish`); await page.waitForSelector('#pubForm');
   check('Publish form has a trailer field and the screenshot manager', !!(await page.$('input[name=trailer]')) && !!(await page.$('#pubShots .shot-add')));
+  check('Publish form has a featured art field', !!(await page.$('input[name=featuredArt]')));
   check('Too-big trailers are caught before uploading', await (async () => {
     await page.setInputFiles('input[name=trailer]', { name: 'huge.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(2.5 * 1024 * 1024) });
     await page.waitForSelector('.toast', { timeout: 3000 }).catch(() => null);

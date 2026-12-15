@@ -231,11 +231,15 @@ export async function render(root) {
     const main = $('#featMain', root);
     stopVideo();
     main.href = `/app/${g.id}`;
-    main.style.backgroundImage = `url('${g.media.hero}')`;
-    main.innerHTML = `${logo(g, 'xl')}<div class="feat-caption">${esc(g.shortDescription)}</div>`;
+    // Nothing is printed over the picture: featured art carries its own logo, and the title
+    // and description sit in the side panel. Games without featured art show their banner.
+    const art = g.media.featured ?? g.media.hero;
+    main.setAttribute('aria-label', g.title);
+    main.style.backgroundImage = `url('${art}')`;
+    main.innerHTML = '';
     if (g.media.trailer && !reduceMotion) {
       const v = document.createElement('video');
-      Object.assign(v, { poster: g.media.hero, muted, autoplay: true, playsInline: true, preload: 'auto', className: 'feat-video' });
+      Object.assign(v, { poster: art, muted, autoplay: true, playsInline: true, preload: 'auto', className: 'feat-video' });
       // Attributes as well as properties: iOS Safari and some Chromium builds only allow
       // muted autoplay when the attributes are present.
       if (muted) v.setAttribute('muted', '');
@@ -261,6 +265,7 @@ export async function render(root) {
     $('#featSide', root).innerHTML = `
       <div class="fs-title">${esc(g.title)}</div>
       <div class="fs-shots">${g.media.screenshots.slice(0, 4).map((s) => `<div style="background-image:url('${esc(s)}')"></div>`).join('')}</div>
+      <p class="fs-desc">${esc(g.shortDescription)}</p>
       <div class="fs-status">${state.owned.has(g.id) ? 'In your library' : g.rank?.players >= 10 ? `${compact(g.rank.players)} players this month` : 'Now available'} ${rankBadges(g, 2)}</div>
       <div class="fs-tags">${tagChips(g.tags, 4)}</div>
       <div class="fs-foot"><span class="${r.cls}">${r.label}</span>${g.demo ? '<span class="demo-inline">Instant demo</span>' : ''}${priceTag(g)}</div>`;

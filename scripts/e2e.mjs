@@ -52,8 +52,8 @@ await api('POST', '/api/dev/reset'); // keeps the signed-in account
 }
 await api('POST', '/api/admin/games/voidrunner/feature'); // only games an admin chose are featured
 await page.goto(`${BASE}/store`);
-await page.waitForSelector('#featMain .logo');
-check('Store renders featured carousel', await page.locator('#featMain .logo').count() === 1);
+await page.waitForSelector('#featMain[href^="/app/"]');
+check('Store renders featured carousel', await page.locator('#featMain[href^="/app/"]').count() === 1);
 check('Store shows trending covers', (await page.locator('#trending .cover').count()) >= 8);
 await page.waitForTimeout(400);
 await shot('01-store');
@@ -231,7 +231,7 @@ await p2.close();
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await ctx.storageState() }); // same account
 const mp = await m.newPage();
 mp.on('pageerror', (e) => errors.push(`[pageerror mobile] ${e.message}`));
-for (const [name, path, sel] of [['m-store', '/store', '#featMain .logo'], ['m-game', '/app/tidewater', '.buy-box'], ['m-library', '/library', '.lib-card'], ['m-library-detail', '/library/voidrunner', '.ld-bar'], ['m-wishlist', '/wishlist', '.wish-row'], ['m-profile', '/profile', '.pf-stats'], ['m-publish', '/publish', '.drop']]) {
+for (const [name, path, sel] of [['m-store', '/store', '#featMain[href^="/app/"]'], ['m-game', '/app/tidewater', '.buy-box'], ['m-library', '/library', '.lib-card'], ['m-library-detail', '/library/voidrunner', '.ld-bar'], ['m-wishlist', '/wishlist', '.wish-row'], ['m-profile', '/profile', '.pf-stats'], ['m-publish', '/publish', '.drop']]) {
   await mp.goto(`${BASE}${path}`);
   await mp.waitForSelector(sel);
   await mp.waitForTimeout(300);

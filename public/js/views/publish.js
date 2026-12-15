@@ -141,7 +141,7 @@ export async function render(root, _, query) {
   applyUserState(await api.state());
   if (!state.creator.canPublish) return renderLocked(root);
   if (query?.get('payouts') === 'done') toast('Payout details saved. Stripe may take a few minutes to verify them.', { kind: 'ok', timeout: 6000 });
-  const form = { pkg: null, report: null, cover: null, header: null, hero: null, trailer: null, shots: null };
+  const form = { pkg: null, report: null, cover: null, header: null, hero: null, featuredArt: null, trailer: null, shots: null };
   root.innerHTML = `<div class="page publish">
     <div class="pub-head">
       <div><div class="eyebrow">vibe-games publish --prototype</div><h1>Ship your vibe-coded game</h1>
@@ -212,7 +212,8 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
             <label class="f"><span>Cover / key art <small>portrait, 600×900 · PNG, JPG or WebP</small></span><input type="file" name="cover" accept="image/png,image/jpeg,image/webp"></label>
             <label class="f"><span>Trailer <small>optional · MP4 or WebM · up to ${maxTrailerMb()} MB</small></span><input type="file" name="trailer" accept="video/mp4,video/webm"></label>
             <label class="f"><span>Header capsule <small>optional · 920×430</small></span><input type="file" name="header" accept="image/png,image/jpeg,image/webp"></label>
-            <label class="f"><span>Store banner <small>optional · 1920×620</small></span><input type="file" name="hero" accept="image/png,image/jpeg,image/webp"></label>
+            <label class="f"><span>Store banner <small>optional · 1920×620 · no logo</small></span><input type="file" name="hero" accept="image/png,image/jpeg,image/webp"></label>
+            <label class="f span2"><span>Featured art <small>optional · 1780×840 · with your logo. Shown as-is if your game is featured on the store home</small></span><input type="file" name="featuredArt" accept="image/png,image/jpeg,image/webp"></label>
             <div class="f span2"><span>Screenshots <small>up to 6 · 16:9 · drag to reorder</small></span><div class="shot-mgr" id="pubShots"></div></div>
           </div>
           <p class="muted small">Leave media empty and Vibe-Games generates placeholder key art for you. Without the wide images the cover stands in for them. Real screenshots sell much better, though.</p>
@@ -333,7 +334,7 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
     if (problem) { toast(esc(problem), { kind: 'error', timeout: 6000 }); e.target.value = ''; form.trailer = null; return; }
     form.trailer = file;
   });
-  for (const k of ['header', 'hero']) {
+  for (const k of ['header', 'hero', 'featuredArt']) {
     f.elements[k].addEventListener('change', async (e) => { const file = e.target.files[0]; form[k] = file ? await readAs(file, 'dataurl') : null; });
   }
 
@@ -358,7 +359,7 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
           shortDescription: val('shortDescription'), description: f.elements.description.value,
           tags: val('tags').split(',').map((x) => x.trim()).filter(Boolean),
           builtWith: pickedTools(), vibe: { prompt: val('vibePrompt'), hours: val('vibeHours') || null },
-          cover: form.cover, header: form.header, hero: form.hero, screenshots: form.shots.value(), package: form.pkg,
+          cover: form.cover, header: form.header, hero: form.hero, featuredArt: form.featuredArt, screenshots: form.shots.value(), package: form.pkg,
         }),
         new Promise((res) => setTimeout(res, 1800)),
       ]);
@@ -530,7 +531,8 @@ function openEdit(g, onDone) {
       <div class="f span2"><span>Store art <small>leave empty to keep the current images</small></span></div>
       <label class="f"><span>Cover <small>600×900</small></span><input type="file" name="mCover" accept="image/png,image/jpeg,image/webp"></label>
       <label class="f"><span>Header capsule <small>920×430</small></span><input type="file" name="mHeader" accept="image/png,image/jpeg,image/webp"></label>
-      <label class="f"><span>Store banner <small>1920×620</small></span><input type="file" name="mHero" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="f"><span>Store banner <small>1920×620 · no logo</small></span><input type="file" name="mHero" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="f"><span>Featured art <small>1780×840 · with your logo${g.media.featured ? '' : ' · none yet'}</small></span><input type="file" name="mFeatured" accept="image/png,image/jpeg,image/webp"></label>
     </div>
     <div class="co-actions"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-buy" id="editSave">Save changes</button></div>
   </form>`, {
@@ -573,9 +575,9 @@ function openEdit(g, onDone) {
         if (!tools.length) { toast('Pick at least one tool you built it with', { kind: 'error' }); return; }
         const save = el.querySelector('#editSave');
         const one = (input) => (input.files[0] ? readAs(input.files[0], 'dataurl') : null);
-        const media = { cover: await one(f.mCover), header: await one(f.mHeader), hero: await one(f.mHero) };
+        const media = { cover: await one(f.mCover), header: await one(f.mHeader), hero: await one(f.mHero), featured: await one(f.mFeatured) };
         if (shots.changed()) media.screenshots = shots.value();
-        const hasMedia = media.cover || media.header || media.hero || media.screenshots;
+        const hasMedia = media.cover || media.header || media.hero || media.featured || media.screenshots;
         save.disabled = true; save.textContent = 'Saving…';
         try {
           await api.creator.edit(g.id, {

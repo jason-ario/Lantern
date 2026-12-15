@@ -269,7 +269,7 @@ try {
   await admin.page.click(`[data-g="${gid}"][data-act="feature"]`);
   await admin.page.waitForSelector(`[data-g="${gid}"][data-act="unfeature"]`);
   await late.page.goto(`${BASE}/store`);
-  await late.page.waitForSelector('#featMain .logo');
+  await late.page.waitForSelector('#featMain[href^="/app/"]');
   check('With one featured game the carousel shows just that game, without arrows', (await late.page.getAttribute('#featMain', 'href')) === `/app/${gid}` && (await late.page.$('.feat-arrow')) === null && (await late.page.$('#featDots button')) === null);
   check('Admin can feature a game from the Games tab', (await player.api('GET', '/api/catalog')).body.shelves.featured.join() === gid && !!(await admin.page.$('.lst-pinned')));
   await admin.page.click(`[data-g="${gid}"][data-act="unfeature"]`);
