@@ -144,6 +144,8 @@ export const api = {
     gameAction: (id, action, note) => request('POST', `/api/admin/games/${enc(id)}/${action}`, { note }),
     versionAction: (id, action, note) => request('POST', `/api/admin/versions/${enc(id)}/${action}`, { note }),
     games: (q) => request('GET', `/api/admin/games${q ? `?q=${enc(q)}` : ''}`),
+    playTotals: () => request('GET', '/api/admin/play-totals'),
+    gameStats: (id) => request('GET', `/api/admin/games/${enc(id)}/stats?tz=${new Date().getTimezoneOffset()}`),
     reports: (status) => request('GET', `/api/admin/reports?status=${enc(status ?? 'open')}`),
     resolveReport: (id, action) => request('POST', `/api/admin/reports/${enc(id)}/resolve`, { action }),
     orders: (q) => request('GET', `/api/admin/orders${q ? `?q=${enc(q)}` : ''}`),

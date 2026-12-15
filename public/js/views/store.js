@@ -60,8 +60,8 @@ function preview(g) {
 }
 
 export async function render(root) {
-  // Shelves are algorithmic (see server/ranking.js), except games an admin pins to the front of Featured.
-  const feat = shelf('featured').length ? shelf('featured') : released().slice(0, 5);
+  // Shelves are algorithmic (see server/ranking.js), except Featured: only games an admin chose, hidden when there are none.
+  const feat = shelf('featured');
   const fresh = shelf('new');
   const demos = released().filter((g) => g.demo && g.rank?.status !== 'needs_fix' && g.rank?.status !== 'listed').sort(byDiscovery).slice(0, 6);
   const trending = shelf('trending');
@@ -77,7 +77,7 @@ export async function render(root) {
   const topTags = state.tags.slice(0, 8);
   const tools = state.tools.filter((t) => TOOL_BY_ID.has(t.id) && t.id !== 'other').slice(0, 8);
   const quickest = released().filter((g) => g.vibe?.hours).sort((a, b) => a.vibe.hours - b.vibe.hours)[0];
-  const heroGame = feat[0];
+  const heroGame = feat[0] ?? [...released()].sort(byDiscovery)[0];
 
   // Launch state: no games on the shelves yet (e.g. sample content hidden, nothing published).
   if (!released().length) {
@@ -133,16 +133,16 @@ export async function render(root) {
       </div>` : ''}
     </section>
 
-    <section class="block">
-      <div class="sec-h"><h2>Featured vibes</h2><span class="sec-note">The newest arrivals, then the games players love most</span></div>
+    ${feat.length ? `<section class="block">
+      <div class="sec-h"><h2>Featured vibes</h2><span class="sec-note">Hand-picked by Vibe-Games</span></div>
       <div class="feat" id="feat">
         <a class="feat-main" id="featMain" href="#" data-link></a>
         <button class="feat-sound" id="featSound" type="button" hidden></button>
         <div class="feat-side" id="featSide"></div>
-        <button class="feat-arrow prev" aria-label="Previous">‹</button><button class="feat-arrow next" aria-label="Next">›</button>
+        ${feat.length > 1 ? '<button class="feat-arrow prev" aria-label="Previous">‹</button><button class="feat-arrow next" aria-label="Next">›</button>' : ''}
       </div>
-      <div class="dots" id="featDots">${feat.map((_, i) => `<button data-i="${i}" aria-label="Featured ${i + 1}"></button>`).join('')}</div>
-    </section>
+      <div class="dots" id="featDots">${feat.length > 1 ? feat.map((_, i) => `<button data-i="${i}" aria-label="Featured ${i + 1}"></button>`).join('') : ''}</div>
+    </section>` : ''}
 
     ${fresh.length ? `<section class="block">
       <div class="sec-h"><h2>Fresh off the prompt</h2><span class="sec-note">Every new game gets the spotlight here while it finds its first players</span><a href="/search?sort=new" data-link>See all</a></div>
@@ -223,7 +223,7 @@ export async function render(root) {
     soundBtn.setAttribute('aria-label', muted ? 'Turn trailer sound on' : 'Mute trailer');
     soundBtn.title = muted ? 'Sound on' : 'Mute';
   };
-  const stopVideo = () => { if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); video = null; } $('#featMain', root)?.classList.remove('has-video'); paintSound(); };
+  const stopVideo = () => { if (!feat.length) return; if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); video = null; } $('#featMain', root)?.classList.remove('has-video'); paintSound(); };
   const showFeat = (i) => {
     fi = (i + feat.length) % feat.length;
     const g = feat[fi];
@@ -267,18 +267,20 @@ export async function render(root) {
     $$('#featDots button', root).forEach((b, j) => b.classList.toggle('on', j === fi));
   };
   // Images rotate every 7s (not while hovered); a trailer moves on when it ends.
-  const auto = () => { clearInterval(timer); if (!hovering && !video) timer = setInterval(() => showFeat(fi + 1), 7000); };
-  showFeat(0); auto();
-  $('#feat', root).addEventListener('mouseenter', () => { hovering = true; clearInterval(timer); });
-  $('#feat', root).addEventListener('mouseleave', () => { hovering = false; auto(); });
-  $('.feat-arrow.prev', root).onclick = () => { showFeat(fi - 1); auto(); };
-  $('.feat-arrow.next', root).onclick = () => { showFeat(fi + 1); auto(); };
-  $('#featDots', root).onclick = (e) => { if (e.target.dataset.i) { showFeat(+e.target.dataset.i); auto(); } };
-  soundBtn.onclick = () => {
-    muted = !muted;
-    if (video) { video.muted = muted; if (video.paused) video.play().catch(() => {}); }
-    paintSound();
-  };
+  const auto = () => { clearInterval(timer); if (!hovering && !video && feat.length > 1) timer = setInterval(() => showFeat(fi + 1), 7000); };
+  if (feat.length) {
+    showFeat(0); auto();
+    $('#feat', root).addEventListener('mouseenter', () => { hovering = true; clearInterval(timer); });
+    $('#feat', root).addEventListener('mouseleave', () => { hovering = false; auto(); });
+    $('.feat-arrow.prev', root)?.addEventListener('click', () => { showFeat(fi - 1); auto(); });
+    $('.feat-arrow.next', root)?.addEventListener('click', () => { showFeat(fi + 1); auto(); });
+    $('#featDots', root).onclick = (e) => { if (e.target.dataset.i) { showFeat(+e.target.dataset.i); auto(); } };
+    soundBtn.onclick = () => {
+      muted = !muted;
+      if (video) { video.muted = muted; if (video.paused) video.play().catch(() => {}); }
+      paintSound();
+    };
+  }
 
   // --- trending scroller ---
   $$('[data-scroll]', root).forEach((b) => { b.onclick = () => $('#trending', root).scrollBy({ left: +b.dataset.scroll * 600, behavior: 'smooth' }); });

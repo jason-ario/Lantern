@@ -113,6 +113,9 @@ try {
   check('Picking a screenshot replaces the video', await page.evaluate(() => !document.querySelector('#stage video') && !document.querySelector('#stage').classList.contains('is-video')));
 
   // ---------- store home: featured slot plays the trailer muted ----------
+  // Only games an admin chose are featured: two here, the one with the trailer first.
+  await api('POST', '/api/admin/games/voidrunner/feature'); await wait(5);
+  check('Games can be featured', (await api('POST', `/api/admin/games/${gid}/feature`)).status === 200);
   await page.goto(`${BASE}/store`);
   await page.waitForSelector('#featMain');
   const feat = await page.evaluate(async (gid) => {

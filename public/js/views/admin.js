@@ -95,24 +95,90 @@ async function renderReports(el, status = 'open') {
   };
 }
 
-async function renderGames(el, q = '') {
-  const rows = await api.admin.games(q);
-  el.innerHTML = `<form class="adm-search" id="gSearch"><input name="q" placeholder="Search games" value="${esc(q)}"><button class="btn btn-ghost btn-sm">Search</button></form>
-    <table class="adm-table"><thead><tr><th>Game</th><th>Status</th><th>Creator</th><th>Sales</th><th>Reports</th><th></th></tr></thead><tbody>
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const statTile = (n, label, sub = '') => `<div class="adm-stat"><b>${n}</b><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+
+// One game's numbers, with players per day for the last 30 days.
+async function showGameStats(id) {
+  let s;
+  try { s = await api.admin.gameStats(id); } catch (err) { toast(esc(err.message), { kind: 'error' }); return; }
+  const pct = (n, of) => (of ? `${Math.round((n / of) * 100)}%` : '—');
+  const dayName = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const max = Math.max(1, ...s.daily.map((d) => d.players));
+  const tip = (d) => `${dayName(d.day)}: ${plural(d.players, 'player')} · ${plural(d.plays, 'play')} · ${hours(d.seconds)}`;
+  const played = s.daily.filter((d) => d.plays).reverse();
+  modal(`<div class="adm-lib">
+      <div class="adm-lib-head"><div><h3>${esc(s.title)}: stats</h3><div class="muted small">${s.lastPlayedAt ? `Last played ${esc(ago(s.lastPlayedAt).toLowerCase())}` : 'Nobody has played this yet'}${s.ownPlays ? ` · ${plural(s.ownPlays, 'play')} by you or its creator not counted` : ''}</div></div><button type="button" class="btn btn-ghost btn-sm" data-close>Close</button></div>
+      <div class="adm-stats adm-stats-3">
+        ${statTile(s.players, 'Players', `${s.players24h} today · ${s.players7d} this week`)}
+        ${statTile(s.playingNow, 'Playing now')}
+        ${statTile(s.plays, 'Times played')}
+        ${statTile(hours(s.seconds), 'Total playtime')}
+        ${statTile(s.players ? hours(s.avgSeconds) : '—', 'Average per player')}
+        ${statTile(pct(s.returning, s.players), 'Came back', 'played on 2 or more days')}
+      </div>
+      <section class="adm-days"><h4>Players per day <small>last 30 days</small></h4>
+        <div class="adm-days-tip muted small" aria-live="polite">${played.length ? 'Point at or tap a day to see its numbers.' : 'No plays in the last 30 days.'}</div>
+        <div class="adm-days-plot"><span class="adm-days-max">${max}</span>${s.daily.map((d) => `<button type="button" data-tip="${esc(tip(d))}" aria-label="${esc(tip(d))}"><i style="height:${(d.players / max) * 100}%"></i></button>`).join('')}</div>
+        <div class="adm-days-x"><span>${esc(dayName(s.daily[0].day))}</span><span>Today</span></div>
+        ${played.length ? `<details><summary class="muted small">Show as a table</summary><table class="adm-table"><thead><tr><th>Day</th><th>Players</th><th>Plays</th><th>Playtime</th></tr></thead><tbody>${played.map((d) => `<tr><td>${esc(dayName(d.day))}</td><td>${d.players}</td><td>${d.plays}</td><td>${hours(d.seconds)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      </section>
+      <table class="adm-table adm-facts"><tbody>
+        <tr><th>In libraries</th><td>${plural(s.owners, 'account')}</td></tr>
+        <tr><th>Only played the demo</th><td>${plural(s.demoOnly, 'player')}</td></tr>
+        <tr><th>Wishlists</th><td>${s.wishlists}</td></tr>
+        <tr><th>Reviews</th><td>${s.reviews.total ? `${s.reviews.total} · ${pct(s.reviews.up, s.reviews.total)} positive` : 'None yet'}</td></tr>
+        <tr><th>Sales</th><td>${s.sales.count ? `${s.sales.count} · ${price(s.sales.grossCents)}` : 'None'}${s.sales.refunds ? ` · ${s.sales.refunds} refunded` : ''}</td></tr>
+        <tr><th>Plays with an error</th><td>${s.plays ? `${s.errorPlays} of ${s.plays}` : '—'}</td></tr>
+      </tbody></table>
+    </div>`, {
+    cls: 'modal-wide',
+    onMount(el, close) {
+      el.querySelector('[data-close]').onclick = close;
+      const out = el.querySelector('.adm-days-tip'), idle = out.textContent;
+      const plot = el.querySelector('.adm-days-plot');
+      const show = (e) => { const b = e.target.closest('[data-tip]'); if (b) out.textContent = b.dataset.tip; };
+      plot.addEventListener('pointerover', show); plot.addEventListener('focusin', show); plot.addEventListener('click', show);
+      plot.addEventListener('pointerleave', () => { out.textContent = idle; });
+    },
+  });
+}
+
+const GAME_SORTS = [['newest', 'Newest'], ['players', 'Most players'], ['time', 'Most playtime'], ['today', 'Most played today']];
+const SORT_KEY = { players: (g) => g.plays.players, time: (g) => g.plays.seconds, today: (g) => g.plays.players24h };
+async function renderGames(el, q = '', sort = 'newest') {
+  const [rows, t] = await Promise.all([api.admin.games(q), api.admin.playTotals()]);
+  if (SORT_KEY[sort]) rows.sort((a, b) => SORT_KEY[sort](b) - SORT_KEY[sort](a)); // ties keep the newest-first order
+  el.innerHTML = `<div class="adm-stats adm-stats-ro">
+      ${statTile(t.playingNow, 'Playing now')}
+      ${statTile(t.players24h, 'Players today', 'last 24 hours')}
+      ${statTile(t.players7d, 'Players this week', 'last 7 days')}
+      ${statTile(t.players, 'Players all time', plural(t.plays, 'play'))}
+      ${statTile(hours(t.seconds), 'Total playtime')}
+    </div>
+    <p class="muted small">All games together. Your own plays, and creators playing their own games, aren’t counted.</p>
+    <div class="adm-filter">${GAME_SORTS.map(([k, l]) => `<button type="button" data-sort="${k}" class="${k === sort ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <form class="adm-search" id="gSearch"><input name="q" placeholder="Search games" value="${esc(q)}"><button class="btn btn-ghost btn-sm">Search</button></form>
+    <table class="adm-table"><thead><tr><th>Game</th><th>Status</th><th>Creator</th><th>Players</th><th>Playtime</th><th>Last played</th><th>Sales</th><th>Reports</th><th></th></tr></thead><tbody>
     ${rows.map((g) => `<tr>
       <td><a href="/app/${esc(g.id)}" data-link><b>${esc(g.title)}</b></a>${g.sample ? ' <span class="sample-pill">Sample</span>' : ''}<div class="muted small">v${esc(g.version?.version ?? '—')} · ${price(g.priceCents)}</div></td>
       <td>${listingPill(g.listing)}${g.pinned ? ' <span class="lst lst-pinned">Featured</span>' : ''}${g.needsFix ? '<div class="muted small">Many recent plays hit errors</div>' : ''}</td>
       <td>${esc(g.creator?.name ?? (g.sample ? 'Sample content' : '—'))}<div class="muted small">${esc(g.creator?.email ?? '')}</div></td>
+      <td>${g.plays.players ? `<b>${g.plays.players}</b><div class="muted small">${plural(g.plays.plays, 'play')}${g.plays.players24h ? ` · ${g.plays.players24h} today` : ''}</div>` : '<span class="muted small">None yet</span>'}${g.plays.playingNow ? `<div><span class="lst lst-live">${g.plays.playingNow} playing now</span></div>` : ''}</td>
+      <td>${g.plays.seconds ? hours(g.plays.seconds) : '<span class="muted small">—</span>'}</td>
+      <td>${g.plays.lastPlayedAt ? ago(g.plays.lastPlayedAt) : '<span class="muted small">—</span>'}</td>
       <td>${g.sales.count}${g.sales.refunds ? ` <span class="muted small">(${g.sales.refunds} refunded)</span>` : ''}</td>
       <td>${g.openReports || ''}</td>
-      <td class="adm-row-actions">${g.pinned ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="unfeature">Stop featuring</button> ` : g.canPin ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="feature">Feature on home page</button> ` : ''}${g.listing === 'live' ? `<button class="btn btn-danger btn-sm" data-g="${esc(g.id)}" data-act="takedown">Take down</button>` : g.listing === 'removed' ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="restore">Restore</button>` : `<button class="btn btn-play btn-sm" data-g="${esc(g.id)}" data-act="approve">Approve</button>`}</td>
+      <td class="adm-row-actions"><button class="btn btn-ghost btn-sm" data-stats="${esc(g.id)}">Stats</button> ${g.pinned ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="unfeature">Stop featuring</button> ` : g.canPin ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="feature">Feature on home page</button> ` : ''}${g.listing === 'live' ? `<button class="btn btn-danger btn-sm" data-g="${esc(g.id)}" data-act="takedown">Take down</button>` : g.listing === 'removed' ? `<button class="btn btn-ghost btn-sm" data-g="${esc(g.id)}" data-act="restore">Restore</button>` : `<button class="btn btn-play btn-sm" data-g="${esc(g.id)}" data-act="approve">Approve</button>`}</td>
     </tr>`).join('')}</tbody></table>`;
-  el.querySelector('#gSearch').onsubmit = (e) => { e.preventDefault(); renderGames(el, e.target.q.value.trim()); };
+  el.querySelector('#gSearch').onsubmit = (e) => { e.preventDefault(); renderGames(el, e.target.q.value.trim(), sort); };
   el.onclick = async (e) => {
+    const st = e.target.closest('[data-stats]'); if (st) { showGameStats(st.dataset.stats); return; }
+    const so = e.target.closest('[data-sort]'); if (so) { renderGames(el, q, so.dataset.sort); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const note = b.dataset.act === 'takedown' ? await withNote('Take this game off the store?', { label: 'Reason (kept in the moderation log)', cta: 'Take down', danger: true }) : '';
     if (note === null) return;
-    try { await api.admin.gameAction(b.dataset.g, b.dataset.act, note); toast({ feature: 'Featured first on the home page', unfeature: 'No longer pinned to the home page' }[b.dataset.act] ?? 'Done', { kind: 'ok' }); await loadCatalog(); renderGames(el, q); } catch (err) { toast(esc(err.message), { kind: 'error' }); }
+    try { await api.admin.gameAction(b.dataset.g, b.dataset.act, note); toast({ feature: 'Featured first on the home page', unfeature: 'Removed from the home page carousel' }[b.dataset.act] ?? 'Done', { kind: 'ok' }); await loadCatalog(); renderGames(el, q, sort); } catch (err) { toast(esc(err.message), { kind: 'error' }); }
   };
 }
 

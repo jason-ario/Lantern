@@ -1435,10 +1435,79 @@ route('POST', '/api/admin/versions/:id/:action', ({ user, session, params, body,
   } else fail(404, 'Unknown action');
   return { ok: true };
 });
+// ----- play stats (Admin → Games) -----
+// Real players only: an admin's plays, and a creator playing their own game, are left
+// out of every number and reported separately as `ownPlays`.
+const PLAYING_NOW_MS = 2 * 60e3; // a running game checks in well inside this
+function playsByGame(only = null) {
+  const admins = new Set(db.filter('users', isAdminUser).map((u) => u.id));
+  const makers = new Map(db.all('games').map((g) => [g.id, g.publishedBy ?? null]));
+  const out = new Map();
+  for (const s of db.all('playSessions')) {
+    if (only && s.gameId !== only) continue;
+    let e = out.get(s.gameId);
+    if (!e) out.set(s.gameId, e = { sessions: [], ownPlays: 0 });
+    if (admins.has(s.userId) || makers.get(s.gameId) === s.userId) e.ownPlays++; else e.sessions.push(s);
+  }
+  return out;
+}
+function playSummary({ sessions = [], ownPlays = 0 } = {}) {
+  const now = Date.now(), all = new Set(), week = new Set(), day = new Set(), live = new Set();
+  let seconds = 0, lastPlayedAt = null;
+  for (const s of sessions) {
+    const seen = s.lastHeartbeatAt ?? s.startedAt, idle = now - Date.parse(seen);
+    seconds += s.seconds || 0; all.add(s.userId);
+    if (idle <= 7 * DAY_MS) week.add(s.userId);
+    if (idle <= DAY_MS) day.add(s.userId);
+    if (!s.endedAt && idle <= PLAYING_NOW_MS) live.add(s.userId);
+    if (!lastPlayedAt || seen > lastPlayedAt) lastPlayedAt = seen;
+  }
+  return { players: all.size, plays: sessions.length, seconds, players7d: week.size, players24h: day.size, playingNow: live.size, lastPlayedAt, ownPlays };
+}
+// Site-wide totals for the top of the Games tab.
+route('GET', '/api/admin/play-totals', ({ session }) => {
+  requireAdmin(session);
+  return playSummary({ sessions: [...playsByGame().values()].flatMap((e) => e.sessions) });
+});
+// One game in detail. `tz` is the viewer's Date#getTimezoneOffset(), so days are their days.
+const STATS_DAYS = 30;
+route('GET', '/api/admin/games/:id/stats', ({ session, params, url }) => {
+  requireAdmin(session);
+  const g = db.get('games', params.id) ?? fail(404, 'Game not found');
+  const entry = playsByGame(g.id).get(g.id) ?? { sessions: [], ownPlays: 0 };
+  const tz = Math.max(-900, Math.min(900, Math.round(Number(url.searchParams.get('tz')) || 0)));
+  const dayOf = (ms) => new Date(ms - tz * 60e3).toISOString().slice(0, 10);
+  const daily = new Map();
+  for (let i = STATS_DAYS - 1; i >= 0; i--) daily.set(dayOf(Date.now() - i * DAY_MS), { players: new Set(), plays: 0, seconds: 0 });
+  const per = new Map();
+  for (const s of entry.sessions) {
+    const day = dayOf(Date.parse(s.startedAt)), d = daily.get(day);
+    if (d) { d.players.add(s.userId); d.plays++; d.seconds += s.seconds || 0; }
+    let p = per.get(s.userId);
+    if (!p) per.set(s.userId, p = { days: new Set(), full: false });
+    p.days.add(day); if (s.mode !== 'demo') p.full = true;
+  }
+  const people = [...per.values()];
+  const sum = playSummary(entry);
+  const reviews = db.filter('reviews', (r) => r.gameId === g.id && !r.demo);
+  return {
+    id: g.id, title: g.title, sample: isSample(g), ...sum,
+    avgSeconds: sum.players ? Math.round(sum.seconds / sum.players) : 0,
+    returning: people.filter((p) => p.days.size > 1).length,
+    demoOnly: people.filter((p) => !p.full).length,
+    errorPlays: entry.sessions.filter((s) => (s.errors ?? 0) > 0).length,
+    owners: new Set(db.filter('ownerships', (o) => o.gameId === g.id).map((o) => o.userId)).size,
+    wishlists: db.filter('wishlists', (w) => w.gameId === g.id).length,
+    reviews: { total: reviews.length, up: reviews.filter((r) => r.up).length },
+    sales: salesSummary(g.id),
+    daily: [...daily].map(([day, d]) => ({ day, players: d.players.size, plays: d.plays, seconds: d.seconds })),
+  };
+});
 route('GET', '/api/admin/games', ({ session, url }) => {
   requireAdmin(session);
   const q = String(url.searchParams.get('q') ?? '').toLowerCase();
-  return db.all('games').filter((g) => !q || g.title.toLowerCase().includes(q) || g.id.includes(q)).map(adminGame)
+  const plays = playsByGame();
+  return db.all('games').filter((g) => !q || g.title.toLowerCase().includes(q) || g.id.includes(q)).map((g) => ({ ...adminGame(g), plays: playSummary(plays.get(g.id)) }))
     .sort((a, b) => (a.sample - b.sample) || String(b.submittedAt).localeCompare(String(a.submittedAt)));
 });
 route('GET', '/api/admin/reports', ({ session, url }) => {

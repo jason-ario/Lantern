@@ -94,21 +94,21 @@ check('Fast growth this week ranks higher on Trending', r('freebie').trend > r('
 check("A developer's own play and purchases are ignored", r('selfie').observed.players === 0 && r('selfie').revenue28 === 0 && r('selfie').status === 'listed');
 const promotedIds = [...R.byGame].filter(([, x]) => x.status === 'promoted').map(([id]) => id);
 check('Hidden gems are promoted games that few players have found', R.shelves.gems.length > 0 && R.shelves.gems.every((id) => promotedIds.includes(id)) && R.shelves.gems.some((id) => ['great', 'freebie'].includes(id)), R.shelves.gems.join(','));
-check('Featured carousel: newest arrivals first, then promoted games', R.shelves.featured.slice(0, RANK.featuredNewSlots).includes('fresh') && R.shelves.featured.filter((id) => !promotedIds.includes(id)).length <= RANK.featuredNewSlots && R.shelves.featured.some((id) => promotedIds.includes(id)), R.shelves.featured.join(','));
+check('Nothing is featured unless an admin chose it', R.shelves.featured.length === 0);
 check('Seeded demo-catalog games rank from their baseline', r('voidrunner').baseline && ['promoted', 'listed'].includes(r('voidrunner').status));
 const cr = creatorRank(r('shallow'), R.platform);
 check('Creators get a per-signal breakdown vs. promoted games', cr.factors.length === 5 && cr.factors.every((f) => typeof f.value === 'number' && typeof f.platform === 'number') && cr.factors.find((f) => f.key === 'hook').observed === 0);
 
-// Pinned by an admin: leads the carousel whatever its age, score or health; taken-down games never do.
+// Chosen by an admin: featured whatever its age, score or health; taken-down games never are.
 db.update(db.get('games', 'shallow'), { pinnedAt: iso(NOW - 2000) });
 db.update(db.get('games', 'broken'), { pinnedAt: iso(NOW - 1000) });
 db.update(db.get('games', 'selfie'), { pinnedAt: iso(NOW), listing: 'removed' });
 const P = rankings({ fresh: true }).shelves;
-check('Pinned games lead the carousel, newest pin first', P.featured.slice(0, 2).join() === 'broken,shallow' && P.featured.length === 6 && new Set(P.featured).size === 6, P.featured.join(','));
+check('Featured shows only the chosen games, newest choice first', P.featured.join() === 'broken,shallow', P.featured.join(','));
 check('Pinning only affects the carousel', !P.trending.includes('shallow') && !P.trending.includes('broken') && !P.top.includes('broken'));
 check('A pinned game that is taken down is not featured', !P.featured.includes('selfie'));
 for (const id of ['shallow', 'broken', 'selfie']) db.update(db.get('games', id), { pinnedAt: null, listing: null });
-check('Unpinning puts the carousel back', rankings({ fresh: true }).shelves.featured.join() === R.shelves.featured.join());
+check('Unpinning empties the carousel', rankings({ fresh: true }).shelves.featured.length === 0);
 
 // Small samples can't make or break a game: 3 players who love it vs 3 who don't.
 game('tinyA'); game('tinyB');

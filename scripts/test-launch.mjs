@@ -268,9 +268,15 @@ try {
   await admin.page.goto(`${BASE}/admin?tab=games`);
   await admin.page.click(`[data-g="${gid}"][data-act="feature"]`);
   await admin.page.waitForSelector(`[data-g="${gid}"][data-act="unfeature"]`);
-  check('Admin can feature a game from the Games tab', (await player.api('GET', '/api/catalog')).body.shelves.featured[0] === gid && !!(await admin.page.$('.lst-pinned')));
+  await late.page.goto(`${BASE}/store`);
+  await late.page.waitForSelector('#featMain .logo');
+  check('With one featured game the carousel shows just that game, without arrows', (await late.page.getAttribute('#featMain', 'href')) === `/app/${gid}` && (await late.page.$('.feat-arrow')) === null && (await late.page.$('#featDots button')) === null);
+  check('Admin can feature a game from the Games tab', (await player.api('GET', '/api/catalog')).body.shelves.featured.join() === gid && !!(await admin.page.$('.lst-pinned')));
   await admin.page.click(`[data-g="${gid}"][data-act="unfeature"]`);
   await admin.page.waitForSelector(`[data-g="${gid}"][data-act="feature"]`);
+  await late.page.goto(`${BASE}/store`);
+  await late.page.waitForSelector('.tabs button.on');
+  check('With nothing featured the carousel is hidden and the store still works', (await late.page.$('#feat')) === null && (await late.page.$$('#tabList .list-row')).length > 0 && late.errors.length === 0, late.errors.join(' | '));
   check('…and stop featuring it', !(await admin.api('GET', '/api/admin/games')).body.find((x) => x.id === gid).pinned && admin.errors.length === 0, admin.errors.join(' | '));
   check('Approval emails the creator', !!(await lastMailTo('maker@example.com', /is live/)));
 
@@ -339,6 +345,37 @@ try {
   check('Refunded game leaves the library', !(await player.api('GET', '/api/state')).body.owned.includes(gid));
   check('Refund email sent', !!(await lastMailTo('fan@example.com', /Refund issued/)));
   check('Can’t refund twice', (await player.api('POST', `/api/orders/${ord.id}/refund`, {})).status === 403);
+
+  // ---------- admin: play stats per game ----------
+  // Demo plays on a sample game: two players (one of them twice), plus an admin who must not count.
+  await admin.api('PUT', '/api/admin/settings', { demoContent: 'everyone' });
+  const demoPlay = async (who, secs) => {
+    const l = (await who.api('POST', '/api/games/voidrunner/launch', { mode: 'demo' })).body;
+    await wait(1100);
+    await who.api('POST', `/api/sessions/${l.session.id}/heartbeat`, { activeSeconds: secs });
+    return l.session.id;
+  };
+  await player.api('POST', `/api/sessions/${await demoPlay(player, 4)}/end`, { activeSeconds: 4 });
+  await demoPlay(player, 3); await demoPlay(creator, 5); await demoPlay(admin, 5);
+  check('Players can’t see game stats', (await player.api('GET', '/api/admin/games/voidrunner/stats')).status === 403 && (await player.api('GET', '/api/admin/play-totals')).status === 403);
+  const vs = (await admin.api('GET', '/api/admin/games/voidrunner/stats?tz=-240')).body;
+  check('Game stats count players, plays and who is playing now', vs.players === 2 && vs.plays === 3 && vs.playingNow === 2 && vs.seconds === 12 && vs.avgSeconds === 6, JSON.stringify({ ...vs, daily: undefined, sales: undefined }));
+  check('…leaving out the admin’s own plays', vs.ownPlays === 1 && vs.demoOnly === 2);
+  check('…with 30 days, ending on the viewer’s today', vs.daily.length === 30 && vs.daily.at(-1).players === 2 && vs.daily.at(-1).day === new Date(Date.now() + 240 * 60e3).toISOString().slice(0, 10));
+  const vg = (await admin.api('GET', '/api/admin/games')).body;
+  check('The Games list carries the same numbers', vg.find((g) => g.id === 'voidrunner').plays.players === 2 && vg.find((g) => g.id === 'tidewater').plays.players === 0);
+  check('A creator playing their own game isn’t counted', vg.find((g) => g.id === gid).plays.ownPlays > 0 && vg.find((g) => g.id === gid).plays.players === 0, JSON.stringify(vg.find((g) => g.id === gid).plays));
+  await admin.page.goto(`${BASE}/admin?tab=games`);
+  await admin.page.click('[data-sort="players"]');
+  await admin.page.waitForSelector('[data-sort="players"].on');
+  check('Games can be sorted by most players', (await admin.page.textContent('.adm-table tbody tr')).includes('Voidrunner'));
+  if (process.env.STATS_SHOT) await admin.page.screenshot({ path: `${process.env.STATS_SHOT}-list.png` });
+  await admin.page.click('[data-stats="voidrunner"]');
+  await admin.page.waitForSelector('.adm-days-plot');
+  await admin.page.hover('.adm-days-plot button:last-of-type');
+  check('The Stats window shows the chart and a day’s numbers', (await admin.page.textContent('.adm-days-tip')).includes('2 players · 3 plays') && admin.errors.length === 0, admin.errors.join(' | '));
+  if (process.env.STATS_SHOT) { await wait(300); await admin.page.screenshot({ path: `${process.env.STATS_SHOT}-modal.png` }); await admin.page.setViewportSize({ width: 390, height: 844 }); await admin.page.screenshot({ path: `${process.env.STATS_SHOT}-phone.png` }); await admin.page.setViewportSize({ width: 1280, height: 720 }); }
+  await admin.api('PUT', '/api/admin/settings', { demoContent: 'off' });
 
   // ---------- admin: an account's library + playtime ----------
   const cl = (await creator.api('POST', `/api/games/${gid}/launch`, { mode: 'full' })).body;

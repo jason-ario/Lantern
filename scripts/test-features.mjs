@@ -231,8 +231,8 @@ try {
     // Discovery: new games enter the discovery window; launch health is reported by the runtime.
     check('New game is in its discovery window, launch health recorded', mine.ranking?.status === 'new' && mine.ranking.window.players > 0 && mine.ranking.health.sdkGame === true, JSON.stringify({ s: mine.ranking?.status, w: mine.ranking?.window, h: mine.ranking?.health }));
     const cat = (await api('GET', '/api/catalog')).body;
-    check("Store shelves are algorithmic and include the new game", cat.shelves.new.includes(starter.body.gameId) && cat.shelves.featured.length > 0 && cat.games.every((x) => x.status !== 'released' || x.rank), cat.shelves.new.join(','));
-    await page.goto(`${A}/store`); await page.waitForSelector('.feat-main');
+    check("Store shelves are algorithmic and include the new game", cat.shelves.new.includes(starter.body.gameId) && cat.shelves.trending.length > 0 && cat.games.every((x) => x.status !== 'released' || x.rank), cat.shelves.new.join(','));
+    await page.goto(`${A}/store`); await page.waitForSelector('.tabs button.on');
     check('Store shows the Fresh off the prompt shelf', (await page.textContent('.new-grid')).includes('Firefly Jar'));
     await page.goto(`${A}/publish`); await page.waitForSelector(`[data-rank="${starter.body.gameId}"]`);
     await page.click(`[data-rank="${starter.body.gameId}"]`);

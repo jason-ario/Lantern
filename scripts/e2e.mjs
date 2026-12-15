@@ -50,6 +50,7 @@ await api('POST', '/api/dev/reset'); // keeps the signed-in account
   check('Signed-out visitors are asked to sign up before playing', (await ap.textContent('.auth-reason')).includes('to play'));
   await anon.close();
 }
+await api('POST', '/api/admin/games/voidrunner/feature'); // only games an admin chose are featured
 await page.goto(`${BASE}/store`);
 await page.waitForSelector('#featMain .logo');
 check('Store renders featured carousel', await page.locator('#featMain .logo').count() === 1);

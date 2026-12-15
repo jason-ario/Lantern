@@ -1266,6 +1266,22 @@ body.in-game .site-footer { display: none; }
 .adm-found i b { display: block; height: 100%; border-radius: 4px; background: var(--violet); }
 .adm-found em { font-style: normal; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .adm-found li { grid-template-columns: minmax(0, 1fr) 70px 70px; } }
+.adm-stats-ro .adm-stat { cursor: default; }
+.adm-stats-ro .adm-stat:hover, .adm-lib .adm-stat:hover { border-color: var(--line); }
+.adm-stats.adm-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 600px) { .adm-stats.adm-stats-3, .adm-stats-ro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.adm-days { margin-bottom: 16px; }
+.adm-days h4 { margin: 0 0 2px; font-size: 15px; }
+.adm-days h4 small { color: var(--text-3); font-weight: 400; }
+.adm-days-tip { min-height: 1.6em; }
+.adm-days-plot { position: relative; display: flex; height: 130px; margin-top: 8px; padding-left: 28px; border-bottom: 1px solid var(--line-2); background: linear-gradient(var(--line), var(--line)) 28px 0 / 100% 1px no-repeat; }
+.adm-days-max { position: absolute; left: 0; top: -7px; width: 22px; text-align: right; font-size: 11px; color: var(--text-3); }
+.adm-days-plot button { flex: 1; min-width: 0; padding: 0 1px; border: 0; background: none; display: flex; align-items: flex-end; justify-content: center; cursor: default; }
+.adm-days-plot button:hover, .adm-days-plot button:focus-visible { background: #9b7bff1f; }
+.adm-days-plot i { display: block; width: 100%; max-width: 20px; border-radius: 4px 4px 0 0; background: var(--violet); }
+.adm-days-x { display: flex; justify-content: space-between; padding: 4px 0 0 28px; font-size: 11px; color: var(--text-3); }
+.adm-days details { margin-top: 8px; }
+.adm-facts th { width: 45%; border-bottom: 1px solid var(--line); font-family: inherit; font-weight: 600; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--text-2); }
 .adm-lib .adm-stat { cursor: default; }
 .adm-lib .adm-stat b { font-size: 24px; }
 .adm-mail { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; margin-bottom: 8px; }
