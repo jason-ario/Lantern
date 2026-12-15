@@ -49,7 +49,7 @@ const fakes = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/v1/checkout/sessions') {
       const id = `cs_${crypto.randomBytes(5).toString('hex')}`;
       const amount = Number(f.get('line_items[0][price_data][unit_amount]'));
-      const s = { id, url: `http://127.0.0.1:5392/pay/${id}`, payment_status: 'unpaid', status: 'open', metadata: { orderId: f.get('metadata[orderId]'), gameId: f.get('metadata[gameId]') }, client_reference_id: f.get('client_reference_id'), amount_subtotal: amount, amount_total: amount, total_details: { amount_tax: 0 }, payment_intent: `pi_${id}`, automatic_tax: f.get('automatic_tax[enabled]') };
+      const s = { id, capture: f.get('payment_intent_data[capture_method]'), url: `http://127.0.0.1:5392/pay/${id}`, payment_status: 'unpaid', status: 'open', metadata: { orderId: f.get('metadata[orderId]'), gameId: f.get('metadata[gameId]') }, client_reference_id: f.get('client_reference_id'), amount_subtotal: amount, amount_total: amount, total_details: { amount_tax: 0 }, payment_intent: `pi_${id}`, automatic_tax: f.get('automatic_tax[enabled]') };
       stripe.sessions.set(id, s); return json(res, 200, s);
     }
     let m = /^\/v1\/checkout\/sessions\/(.+)$/.exec(u.pathname);
@@ -274,6 +274,7 @@ try {
   const co = await player.api('POST', `/api/games/${gid}/checkout`, {});
   check('Checkout creates a Stripe session with automatic tax', co.body.status === 'redirect' && [...stripe.sessions.values()].at(-1).automatic_tax === 'true');
   const sess = [...stripe.sessions.values()].at(-1);
+  check('Payments are captured immediately, so the real Stripe fee is known', sess.capture === 'automatic');
   sess.payment_status = 'paid'; sess.status = 'complete';
   await webhook({ type: 'checkout.session.completed', data: { object: { id: sess.id, payment_status: 'paid', metadata: sess.metadata, client_reference_id: sess.metadata.orderId } } });
   await wait(600);

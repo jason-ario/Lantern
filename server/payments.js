@@ -53,6 +53,9 @@ export function createCheckoutSession({ order, game, successUrl, cancelUrl, emai
   if (email) form.customer_email = email;
   form['payment_intent_data[metadata][orderId]'] = order.id;
   form['payment_intent_data[transfer_group]'] = order.id;
+  // Capture right away: newer API versions default to asynchronous capture, where the
+  // Stripe fee isn't known yet when we work out the creator's share.
+  form['payment_intent_data[capture_method]'] = 'automatic';
   if (STRIPE_TAX) {
     form['automatic_tax[enabled]'] = 'true';
     form['line_items[0][price_data][tax_behavior]'] = 'exclusive';
