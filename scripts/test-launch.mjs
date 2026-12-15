@@ -196,6 +196,35 @@ try {
   await admin.page.screenshot({ path: process.env.ACCOUNTS_SHOT || path.join(tmp, 'accounts.png'), fullPage: true });
   check('No browser errors on the Accounts tab', admin.errors.length === 0, admin.errors.join(' | '));
 
+  // ---------- "Where did you find us?" at sign-up ----------
+  check('Skipping the sign-up question leaves no answer', acc.foundVia.answered === 0 && acc.foundVia.sources.length === 0);
+  const ask = await person();
+  await ask.page.goto(`${BASE}/store`);
+  await ask.page.click('.nav-signup');
+  await ask.page.waitForSelector('#authForm');
+  const noteShown = () => ask.page.isVisible('#foundNote');
+  const hiddenFirst = !(await noteShown());
+  await ask.page.fill('#authForm [name=displayName]', 'Ask');
+  await ask.page.fill('#authForm [name=email]', 'ask@example.com');
+  await ask.page.fill('#authForm [name=password]', 'password123');
+  await ask.page.selectOption('#authForm [name=foundVia]', 'other');
+  check('Choosing “Somewhere else” asks where', hiddenFirst && (await noteShown()));
+  await ask.page.fill('#authForm [name=foundViaNote]', 'A <b>school</b> newsletter');
+  await ask.page.click('.auth-tabs [data-tab=login]');
+  check('The question isn’t shown when signing in', !(await noteShown()) && !(await ask.page.isVisible('#authForm [name=foundVia]')));
+  await ask.page.click('.auth-tabs [data-tab=signup]');
+  await ask.page.click('#authSubmit');
+  await ask.page.waitForSelector('#meChip:not(.hidden)');
+  const odd = await person();
+  check('An unknown answer doesn’t block sign-up', (await odd.api('POST', '/api/auth/signup', { email: 'odd@example.com', password: 'password123', foundVia: 'nonsense' })).status === 200);
+  const tk = await person();
+  await tk.api('POST', '/api/auth/signup', { email: 'tk@example.com', password: 'password123', foundVia: 'tiktok', foundViaNote: 'ignored' });
+  const found = (await admin.api('GET', '/api/admin/accounts')).body.foundVia;
+  check('Admin counts the answers', found.answered === 2 && found.sources.map((x) => `${x.id}:${x.count}`).sort().join() === 'other:1,tiktok:1' && found.notes.length === 1 && !/[<>]/.test(found.notes[0]), JSON.stringify(found));
+  await admin.page.goto(`${BASE}/admin?tab=accounts`);
+  await admin.page.waitForSelector('.adm-found li');
+  check('Accounts tab shows where players found us', (await admin.page.$$('.adm-found li')).length === 2 && ask.errors.length === 0 && admin.errors.length === 0, [...ask.errors, ...admin.errors].join(' | '));
+
   // Asking for another email must not break the one already in the inbox.
   const late = await person();
   await late.page.goto(`${BASE}/store`);

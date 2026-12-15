@@ -683,7 +683,7 @@ body.is-offline .btn-buy:not(.rt-btn), body.is-offline [data-buy] { opacity: .5;
 .auth-or { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; margin: 12px 0; }
 .auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
 .auth-form { display: flex; flex-direction: column; gap: 10px; }
-.auth-form input { width: 100%; }
+.auth-form input, .auth-form select { width: 100%; }
 .auth-form .btn { width: 100%; margin-top: 4px; }
 .auth-note { margin: 0; min-height: 16px; }
 
@@ -1256,6 +1256,15 @@ body.in-game .site-footer { display: none; }
 .adm-lib { padding: 20px; }
 .adm-lib-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .adm-lib-head h3 { margin: 0 0 4px; }
+.adm-found { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; margin-bottom: 16px; }
+.adm-found h3 { margin: 0 0 4px; font-size: 15px; }
+.adm-found p { margin: 0; overflow-wrap: anywhere; }
+.adm-found ul { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; max-width: 720px; }
+.adm-found li { display: grid; grid-template-columns: minmax(0, 220px) 1fr 80px; align-items: center; gap: 12px; font-size: 13px; }
+.adm-found i { height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.adm-found i b { display: block; height: 100%; border-radius: 4px; background: var(--violet); }
+.adm-found em { font-style: normal; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .adm-found li { grid-template-columns: minmax(0, 1fr) 70px 70px; } }
 .adm-lib .adm-stat { cursor: default; }
 .adm-lib .adm-stat b { font-size: 24px; }
 .adm-mail { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; margin-bottom: 8px; }

@@ -139,7 +139,7 @@ async function renderOrders(el, q = '') {
 
 const ACCOUNT_FILTERS = [['all', 'All'], ['active', 'Active'], ['inactive', 'Inactive'], ['unconfirmed', 'Unconfirmed'], ['creators', 'Creators']];
 async function renderAccounts(el, filter = 'all', q = '') {
-  const { summary: s, users, matched } = await api.admin.accounts(filter, q);
+  const { summary: s, foundVia: fv, users, matched } = await api.admin.accounts(filter, q);
   const tile = (n, label, sub = '', f = '') => `<button type="button" class="adm-stat${f === filter ? ' on' : ''}" ${f ? `data-f="${f}"` : 'disabled'}><b>${n}</b><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
   el.innerHTML = `<div class="adm-stats">
       ${tile(s.total, 'Accounts set up', s.newThisWeek ? `+${s.newThisWeek} this week` : 'none new this week', 'all')}
@@ -148,6 +148,11 @@ async function renderAccounts(el, filter = 'all', q = '') {
       ${tile(s.unconfirmed, 'Unconfirmed email', `${s.verified} confirmed`, 'unconfirmed')}
       ${tile(s.creators, 'Creators', 'active creator accounts', 'creators')}
     </div>
+    <section class="adm-found"><h3>Where players found us</h3>
+      ${fv.answered ? `<p class="muted small">${fv.answered} of ${s.total} accounts answered. The question is optional and was added in December 2026.</p>
+      <ul>${fv.sources.map((x) => { const pct = Math.round((x.count / fv.answered) * 100); return `<li><span>${esc(x.label)}</span><i><b style="width:${pct}%"></b></i><em>${x.count} · ${pct}%</em></li>`; }).join('')}</ul>
+      ${fv.notes.length ? `<p class="muted small">“Somewhere else” answers: ${fv.notes.map(esc).join(' · ')}</p>` : ''}` : '<p class="muted small">No answers yet. New players can answer this when they sign up.</p>'}
+    </section>
     <div class="adm-filter">${ACCOUNT_FILTERS.map(([k, l]) => `<button data-f="${k}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
     <form class="adm-search" id="aSearch"><input name="q" placeholder="Search name, username or email" value="${esc(q)}"><button class="btn btn-ghost btn-sm">Search</button></form>
     <p class="muted small">${matched} account${matched === 1 ? '' : 's'} shown, most recently active first. “Active” means signed in and used the site in the last ${s.activeDays} days.</p>
@@ -273,7 +278,7 @@ async function renderOutbox(el) {
   if (u.running) setTimeout(() => { if (el.isConnected && el.querySelector('#bulkVerify')) renderOutbox(el).catch(() => {}); }, 3000);
   const b = el.querySelector('#bulkVerify');
   b.onclick = async () => {
-    const ok = await confirmDialog(`Email ${u.pending} unconfirmed account${u.pending === 1 ? '' : 's'}?`, 'Each one gets a fresh link to confirm their email. Older links stop working.', 'Send links');
+    const ok = await confirmDialog(`Email ${u.pending} unconfirmed account${u.pending === 1 ? '' : 's'}?`, 'Each one gets a fresh link to confirm their email. Older links keep working until they expire.', 'Send links');
     if (!ok) return;
     b.disabled = true;
     try {

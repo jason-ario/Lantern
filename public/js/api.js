@@ -73,7 +73,7 @@ export const api = {
   build: (id) => request('GET', `/api/games/${enc(id)}/build`),
   packageKey: () => request('GET', '/api/keys/packages'),
   auth: {
-    signup: (email, password, displayName) => request('POST', '/api/auth/signup', { email, password, displayName }),
+    signup: (email, password, displayName, found = {}) => request('POST', '/api/auth/signup', { email, password, displayName, ...found }),
     login: (email, password) => request('POST', '/api/auth/login', { email, password }),
     logout: () => request('POST', '/api/auth/logout'),
     changePassword: (current, password) => request('POST', '/api/auth/password', { current, password }),

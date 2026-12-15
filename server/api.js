@@ -16,6 +16,7 @@ import { putDir, putObject, putFile, storageEnabled, hasObject } from './storage
 import { emails, emailEnabled } from './email.js';
 import { reportError } from './monitoring.js';
 import { LEGAL_VERSIONS } from '../public/js/legal.js';
+import { FOUND_VIA } from '../public/js/found-via.js';
 import { hashPassword, verifyPassword, EMAIL_RE, uniqueUsername, mergeUsers, googleEnabled, googleStartUrl, googleFinish } from './auth.js';
 import { stripeEnabled, createCheckoutSession, retrieveCheckoutSession, verifyWebhook, saleDetails, createConnectAccount, retrieveAccount, createAccountLink, createLoginLink, payoutsReady, createTransfer, reverseTransfer, createRefund, PLATFORM_COUNTRY, PAYOUT_COUNTRIES } from './payments.js';
 import { signBuild, currentKeyId, publicKey } from './signing.js';
@@ -621,6 +622,13 @@ async function signIn(res, ctx, session, account) {
   const s = startSession(res, account.id, ctx);
   return userState(account, s);
 }
+// "Where did you find us?" is optional: a missing or unknown answer never blocks a sign-up.
+function foundViaFrom(body) {
+  const id = String(body?.foundVia ?? '');
+  if (!FOUND_VIA.some(([k]) => k === id)) return {};
+  const note = id === 'other' ? String(body?.foundViaNote ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60) : '';
+  return { foundVia: id, ...(note ? { foundViaNote: note } : {}) };
+}
 route('POST', '/api/auth/signup', async ({ user, session, body, ctx, res }) => {
   limit(`signup:${ctx.ip}`, 10, 60 * 60e3);
   const email = String(body?.email ?? '').trim().toLowerCase();
@@ -632,7 +640,7 @@ route('POST', '/api/auth/signup', async ({ user, session, body, ctx, res }) => {
   const displayName = String(body?.displayName ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 24);
   const passwordHash = await hashPassword(password);
   const terms = { termsVersion: LEGAL_VERSIONS.terms, termsAcceptedAt: db.now() }; // accepted on the sign-up form
-  const account = db.insert('users', { id: db.id('usr'), username: uniqueUsername(email.split('@')[0]), displayName: displayName.length >= 2 ? displayName : email.split('@')[0].slice(0, 24), email, passwordHash, emailVerified: false, ...terms, avatarHue: crypto.randomInt(360), memberSince: db.now(), guest: false });
+  const account = db.insert('users', { id: db.id('usr'), username: uniqueUsername(email.split('@')[0]), displayName: displayName.length >= 2 ? displayName : email.split('@')[0].slice(0, 24), email, passwordHash, emailVerified: false, ...terms, ...foundViaFrom(body), avatarHue: crypto.randomInt(360), memberSince: db.now(), guest: false });
   sendVerification(account, ctx);
   return signIn(res, ctx, session, account);
 }, PUBLIC);
@@ -1515,6 +1523,13 @@ route('GET', '/api/admin/accounts', ({ session, url }) => {
     newThisWeek: joinedWithin(7),
     activeDays: ACTIVE_DAYS,
   };
+  // Answers to the sign-up question, most common first (accounts that skipped it aren't counted).
+  const answers = db.filter('users', (u) => !u.guest && u.foundVia);
+  const foundVia = {
+    answered: answers.length,
+    sources: FOUND_VIA.map(([id, label]) => ({ id, label, count: answers.filter((u) => u.foundVia === id).length })).filter((x) => x.count).sort((a, b) => b.count - a.count),
+    notes: answers.filter((u) => u.foundViaNote).sort((a, b) => String(b.memberSince ?? '').localeCompare(String(a.memberSince ?? ''))).slice(0, 30).map((u) => u.foundViaNote),
+  };
   const filter = url.searchParams.get('filter') ?? 'all';
   const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
   let list = rows;
@@ -1524,7 +1539,7 @@ route('GET', '/api/admin/accounts', ({ session, url }) => {
   else if (filter === 'creators') list = list.filter((r) => r.creator);
   if (q) list = list.filter((r) => [r.name, r.username, r.email].some((x) => String(x ?? '').toLowerCase().includes(q)));
   list.sort((a, b) => a._idle - b._idle);
-  return { summary, filter, matched: list.length, users: list.slice(0, 1000).map(({ _idle, ...r }) => r) };
+  return { summary, foundVia, filter, matched: list.length, users: list.slice(0, 1000).map(({ _idle, ...r }) => r) };
 });
 
 // One account's library: every game they own, plus games they've only played as

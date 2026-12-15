@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { state, applyUserState, loadCatalog } from '../state.js';
 import { esc, modal, toast, icons } from '../ui.js';
+import { FOUND_VIA } from '../found-via.js';
 
 const GOOGLE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"/></svg>';
 
@@ -17,6 +18,8 @@ export function openAuth({ mode = 'signup', reason = '', onDone } = {}) {
       <label class="f" data-only="signup"><span>Display name</span><input name="displayName" maxlength="24" autocomplete="nickname" value=""></label>
       <label class="f"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
       <label class="f"><span>Password</span><input name="password" type="password" minlength="8" required></label>
+      <label class="f" data-only="signup"><span>Where did you find us? <small>Optional</small></span><select name="foundVia"><option value="">Choose one</option>${FOUND_VIA.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label>
+      <label class="f hidden" id="foundNote"><span>Where was that? <small>Optional</small></span><input name="foundViaNote" maxlength="60" autocomplete="off"></label>
       <p class="auth-note muted small" id="authNote"></p>
       <button class="btn btn-buy btn-lg" id="authSubmit"></button>
       <p class="auth-legal muted small" data-only="signup">By creating an account you agree to the <a href="/legal/terms" data-link data-close-modal>Terms of Service</a> and <a href="/legal/privacy" data-link data-close-modal>Privacy Policy</a>.</p>
@@ -26,10 +29,13 @@ export function openAuth({ mode = 'signup', reason = '', onDone } = {}) {
     onMount(el, close) {
       el.querySelector('[data-close]').onclick = close;
       const f = el.querySelector('#authForm');
+      const syncFoundNote = () => el.querySelector('#foundNote').classList.toggle('hidden', current !== 'signup' || f.elements.foundVia.value !== 'other');
+      f.elements.foundVia.onchange = syncFoundNote;
       const setMode = (m) => {
         current = m;
         el.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === m));
         el.querySelectorAll('[data-only]').forEach((x) => { x.style.display = x.dataset.only === m ? '' : 'none'; });
+        syncFoundNote();
         el.querySelector('#authTitle').textContent = m === 'signup' ? 'Create your Vibe-Games account' : 'Welcome back';
         el.querySelector('#authSubmit').textContent = m === 'signup' ? 'Create account' : 'Sign in';
         f.elements.password.autocomplete = m === 'signup' ? 'new-password' : 'current-password';
@@ -61,7 +67,7 @@ export function openAuth({ mode = 'signup', reason = '', onDone } = {}) {
         btn.disabled = true;
         try {
           const email = f.elements.email.value.trim(), password = f.elements.password.value;
-          const s = current === 'signup' ? await api.auth.signup(email, password, f.elements.displayName.value.trim()) : await api.auth.login(email, password);
+          const s = current === 'signup' ? await api.auth.signup(email, password, f.elements.displayName.value.trim(), { foundVia: f.elements.foundVia.value, foundViaNote: f.elements.foundViaNote.value.trim() }) : await api.auth.login(email, password);
           applyUserState(s);
           navigator.serviceWorker?.controller?.postMessage({ type: 'clear-api-cache' });
           await loadCatalog();
