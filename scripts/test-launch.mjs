@@ -196,6 +196,36 @@ try {
   await admin.page.screenshot({ path: process.env.ACCOUNTS_SHOT || path.join(tmp, 'accounts.png'), fullPage: true });
   check('No browser errors on the Accounts tab', admin.errors.length === 0, admin.errors.join(' | '));
 
+  // Asking for another email must not break the one already in the inbox.
+  const late = await person();
+  await late.page.goto(`${BASE}/store`);
+  await late.page.waitForSelector('#signInBtn');
+  check('Signed-out visitors don’t see the confirm-email bar', (await late.page.$('#verifyBar')) === null);
+  await late.api('POST', '/api/auth/signup', { email: 'late@example.com', password: 'password123', displayName: 'Late' });
+  const firstMail = await lastMailTo('late@example.com', /Confirm/);
+  await late.page.goto(`${BASE}/store`);
+  await late.page.waitForSelector('#verifyBar');
+  check('Unconfirmed accounts see a confirm-email bar', /late@example\.com/.test(await late.page.textContent('#verifyBar')));
+  await late.page.goto(`${BASE}/library`);
+  check('…on every page', !!(await late.page.waitForSelector('#verifyBar')));
+  const before = mails.length;
+  await late.page.click('#verifyBar button');
+  const secondMail = await lastMailTo('late@example.com', /Confirm/, { since: before });
+  check('Its button sends a new link', !!secondMail && tokenIn(secondMail) !== tokenIn(firstMail));
+  await late.page.goto(`${BASE}/verify-email?token=${tokenIn(firstMail)}`);
+  await late.page.waitForSelector('.acct-card h1');
+  check('The first link still works after a resend', /Email confirmed/.test(await late.page.textContent('.acct-card h1')));
+  await late.page.goto(`${BASE}/store`);
+  await late.page.waitForSelector('#meChip:not(.hidden)');
+  check('The bar goes away once confirmed', (await late.page.$('#verifyBar')) === null && late.errors.length === 0, late.errors.join(' | '));
+  const reset1At = mails.length;
+  await late.api('POST', '/api/auth/forgot', { email: 'late@example.com' });
+  const reset1 = await lastMailTo('late@example.com', /Reset/, { since: reset1At });
+  const reset2At = mails.length;
+  await late.api('POST', '/api/auth/forgot', { email: 'late@example.com' });
+  await lastMailTo('late@example.com', /Reset/, { since: reset2At });
+  check('Password resets: only the newest link works', (await late.api('POST', '/api/auth/reset', { token: tokenIn(reset1), password: 'password456' })).status === 400);
+
   const q = (await admin.api('GET', '/api/admin/queue')).body;
   check('Admin sees the game in the review queue', q.games.some((g) => g.id === gid && g.creator.email === 'maker@example.com'));
   check('Rejecting needs a note', (await admin.api('POST', `/api/admin/games/${gid}/reject`, {})).status === 400);

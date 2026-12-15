@@ -1099,7 +1099,9 @@ route('PUT', '/api/admin/settings', ({ user, session, body }) => {
 // One-time tokens: only a SHA-256 of the token is stored.
 const tokenHash = (raw) => crypto.createHash('sha256').update(String(raw)).digest('hex');
 function createToken(type, userId, ttlMs) {
-  db.remove('tokens', (t) => t.userId === userId && t.type === type); // one live token per purpose
+  // Password resets: only the newest link works. Confirmation links all stay valid until they
+  // expire, because people ask for another email and then open the first one that arrives.
+  if (type !== 'verify') db.remove('tokens', (t) => t.userId === userId && t.type === type);
   db.remove('tokens', (t) => Date.parse(t.expiresAt) < Date.now() - 86400e3);
   const raw = crypto.randomBytes(32).toString('base64url');
   db.insert('tokens', { id: tokenHash(raw), type, userId, createdAt: db.now(), expiresAt: new Date(Date.now() + ttlMs).toISOString(), usedAt: null });

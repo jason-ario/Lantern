@@ -1,5 +1,6 @@
 // Platform shell: boot, navigation, routing.
-import { boot, state, onChange } from './state.js';
+import { boot, state, onChange, applyUserState } from './state.js';
+import { api } from './api.js';
 import { avatar, esc, toast, $$ } from './ui.js';
 import * as store from './views/store.js';
 import * as gamePage from './views/game.js';
@@ -81,6 +82,7 @@ async function render() {
   const seq = ++renderSeq;
   const path = location.pathname;
   const query = new URLSearchParams(location.search);
+  renderVerifyBar();
   if (cleanup) { const c = cleanup; cleanup = null; await c(); }
   if (seq !== renderSeq) return;
   for (const [re, mod, nav] of routes) {
@@ -118,6 +120,38 @@ document.addEventListener('click', (e) => {
   navigate(a.getAttribute('href'));
 });
 
+// "Confirm your email" bar: stays on every page until the address is confirmed. Hidden on
+// Profile (which has its own prompt) and on the page the emailed link opens.
+function renderVerifyBar() {
+  const u = state.user;
+  const show = !!u?.email && !u.emailVerified && !state.offline && !/^\/(profile|verify-email)\/?$/.test(location.pathname);
+  let bar = document.getElementById('verifyBar');
+  if (!show) { bar?.remove(); return; }
+  if (bar?.dataset.email === u.email) return;
+  bar?.remove();
+  bar = document.createElement('div');
+  bar.id = 'verifyBar'; bar.className = 'verify-bar'; bar.dataset.email = u.email;
+  bar.innerHTML = `<span><b>Confirm your email.</b> We sent a link to ${esc(u.email)}. Can&rsquo;t find it? Check your spam folder.</span><button class="btn btn-ghost btn-sm">Resend email</button>`;
+  bar.querySelector('button').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const r = await api.auth.resendVerification();
+      if (r.alreadyVerified) { applyUserState(await api.state()); return; }
+      toast(`New link sent to <b>${esc(u.email)}</b>`, { kind: 'ok' });
+      setTimeout(() => { btn.disabled = false; }, 30e3);
+    } catch (err) { btn.disabled = false; toast(esc(err.message), { kind: 'error' }); }
+  };
+  document.querySelector('.topnav').after(bar);
+}
+// The link often opens in another tab or app: check again when the player comes back.
+let verifyChecked = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !state.user?.email || state.user.emailVerified || state.offline || Date.now() - verifyChecked < 5000) return;
+  verifyChecked = Date.now();
+  try { applyUserState(await api.state()); } catch { /* try again next time */ }
+});
+
 function renderChrome() {
   const me = document.getElementById('meChip');
   me.innerHTML = state.user ? `${avatar(state.user, 26)}<span>${esc(state.user.displayName)}</span>` : '';
@@ -138,6 +172,7 @@ function renderChrome() {
     document.querySelector('.topnav').after(banner);
   } else if (!state.offline && banner) banner.remove();
   document.body.classList.toggle('is-offline', !!state.offline);
+  renderVerifyBar();
   document.getElementById('navAdmin')?.classList.toggle('hidden', !state.creator?.admin);
   const wc = document.getElementById('wishCount');
   wc.textContent = state.wishlist.size ? state.wishlist.size : '';
