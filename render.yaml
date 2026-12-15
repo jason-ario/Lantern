@@ -50,7 +50,7 @@ services:
       - key: EMAIL_FROM
         value: Vibe-Games <hello@vibe-games.com>
       - key: SUPPORT_EMAIL
-        value: support@vibe-games.com
+        value: hyperboxstudiosupport@gmail.com
       - key: COMPANY_NAME
         sync: false
       # Object storage (Cloudflare R2 or any S3-compatible bucket)

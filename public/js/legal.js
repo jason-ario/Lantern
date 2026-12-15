@@ -8,7 +8,7 @@ export const LEGAL_VERSIONS = { terms: '2026-09-29', privacy: '2026-09-29', crea
 const CO = '[Company legal name]';
 const ADDR = '[Registered address]';
 const LAW = '[Governing law / courts]';
-const MAIL = 'support@vibe-games.com';
+const MAIL = 'hyperboxstudiosupport@gmail.com';
 
 export const LEGAL_DOCS = {
   terms: {
@@ -66,7 +66,7 @@ export const LEGAL_DOCS = {
     summary: 'Didn’t click with a game? Here’s when you can get your money back.',
     sections: [
       ['The simple rule', 'You can refund any game you bought <b>within 14 days of purchase</b> if you’ve played it for <b>less than 2 hours</b>. Go to Profile → Purchase history and click “Refund”. The game is removed from your library and the money goes back to your original payment method, usually within 5–10 business days.'],
-      ['Outside the window', 'If a game is broken, doesn’t match its store page, or was removed for legal or safety reasons, contact us at <a href="mailto:support@vibe-games.com">support@vibe-games.com</a> and we’ll help, even outside the 14 days / 2 hours.'],
+      ['Outside the window', 'If a game is broken, doesn’t match its store page, or was removed for legal or safety reasons, contact us at <a href="mailto:hyperboxstudiosupport@gmail.com">hyperboxstudiosupport@gmail.com</a> and we’ll help, even outside the 14 days / 2 hours.'],
       ['Free demos first', 'Most games have a free instant demo, and demo progress carries over when you buy. We recommend trying the demo before buying.'],
       ['Your legal rights (EU/UK)', 'Games are digital content delivered immediately. When you buy, you ask us to make the game available straight away and acknowledge that you lose the statutory 14-day right of withdrawal once it is available. Our own refund rule above still applies, and your rights for faulty digital content are never affected.'],
       ['Abuse', 'If refunds are being used to play games for free, we may decline them.'],

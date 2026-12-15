@@ -61,7 +61,7 @@ const fakes = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && u.pathname === '/v1/accounts') {
       const id = `acct_${crypto.randomBytes(5).toString('hex')}`;
-      const a = { id, country: f.get('country'), email: f.get('email'), tos: f.get('tos_acceptance[service_agreement]'), details_submitted: false, capabilities: { transfers: 'inactive' } };
+      const a = { id, country: f.get('country'), email: f.get('email'), tos: f.get('tos_acceptance[service_agreement]'), requested: ['card_payments', 'transfers'].filter((c) => f.get(`capabilities[${c}][requested]`) === 'true'), details_submitted: false, capabilities: { transfers: 'inactive' } };
       stripe.accounts.set(id, a); return json(res, 200, a);
     }
     m = /^\/v1\/accounts\/([^/]+)$/.exec(u.pathname);
@@ -227,10 +227,18 @@ try {
   // ---------- payouts: Connect onboarding ----------
   let po = (await creator.api('GET', '/api/creator/payouts')).body;
   check('Payouts start not connected', po.enabled && !po.connected && !po.ready);
-  const ob = await creator.api('POST', '/api/creator/payouts/onboard', { country: 'GE' });
+  check('Payout countries are limited to where Stripe can pay out', po.payoutCountries.includes('DE') && po.payoutCountries.includes('US') && !po.payoutCountries.includes('IN'));
+  const badCountry = await creator.api('POST', '/api/creator/payouts/onboard', { country: 'IN' });
+  check('Unsupported payout countries are refused before Stripe is called', badCountry.status === 400 && stripe.accounts.size === 0);
+  await creator.page.goto(`${BASE}/publish`);
+  await creator.page.evaluate(() => [...document.querySelectorAll('button, a')].find((x) => /your games/i.test(x.textContent))?.click());
+  await creator.page.waitForSelector('#poCountry', { timeout: 10000 }).catch(() => {});
+  const shown = await creator.page.$$eval('#poCountry option', (els) => els.map((e) => e.value)).catch(() => []);
+  check('The payout form offers exactly those countries', shown.length === po.payoutCountries.length && shown.every((c) => po.payoutCountries.includes(c)), `${shown.length} shown`);
+  const ob = await creator.api('POST', '/api/creator/payouts/onboard', { country: 'DE' });
   check('Onboarding creates an Express account + link', ob.status === 200 && ob.body.url.startsWith('https://connect.stripe.test/setup/acct_'));
   const acct = [...stripe.accounts.values()][0];
-  check('Creators outside the platform country are onboarded as recipients', acct.country === 'GE' && acct.tos === 'recipient');
+  check('Creators abroad get a full (not recipient) account with the right capabilities', acct.country === 'DE' && acct.tos === null && acct.requested.length === 2);
 
   // ---------- a paid sale ----------
   const co = await player.api('POST', `/api/games/${gid}/checkout`, {});

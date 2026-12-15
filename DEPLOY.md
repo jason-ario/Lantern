@@ -13,10 +13,10 @@ Vibe-Games is one Node process with no dependencies. It needs **Node 22+** and, 
 | `DATABASE_URL` | *(none)* | PostgreSQL connection string. When set, all data is stored in Postgres (an existing `DATA_DIR/db.json` is imported on first start). When unset, the JSON file is used. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | *(none)* | S3-compatible object storage (Cloudflare R2 recommended; `S3_REGION=auto`). Uploaded game builds and store images are copied there and restored from it if the disk is lost; backups are uploaded there too. |
 | `RESEND_API_KEY` | *(none)* | Sends email (verification, password reset, receipts, refunds, review results, admin notices) through Resend. Without it, emails are only logged and shown in **Admin → Email outbox**. |
-| `EMAIL_FROM` / `SUPPORT_EMAIL` / `COMPANY_NAME` | `Vibe-Games <hello@vibe-games.com>` / `support@vibe-games.com` / `Vibe-Games` | Sender, reply-to and footer of every email. `EMAIL_FROM` must use a domain verified in Resend. |
+| `EMAIL_FROM` / `SUPPORT_EMAIL` / `COMPANY_NAME` | `Vibe-Games <hello@vibe-games.com>` / `hyperboxstudiosupport@gmail.com` / `Vibe-Games` | Sender, reply-to and footer of every email. `EMAIL_FROM` must use a domain verified in Resend. |
 | `REQUIRE_APPROVAL` | on (off in open local dev) | New games and updates wait in the admin review queue. Admins can also switch this in **Admin → Settings**. |
 | `STRIPE_TAX` | off | `1` turns on Stripe Tax for Checkout (register your tax obligations in Stripe first). |
-| `STRIPE_PLATFORM_COUNTRY` | `US` | Country of your Stripe account. Creators elsewhere are onboarded as payout-only "recipients". |
+| `STRIPE_PLATFORM_COUNTRY` | `US` | Country of your Stripe account. From the US, UK, EEA, Canada or Switzerland you can pay creators in any of those regions; from anywhere else, only creators in the same country. |
 | `TRAILER_MAX_MB` | `200` | Largest store-page trailer (MP4/WebM) a creator can upload. Trailers are streamed to disk and copied to object storage once; mind your disk size. |
 | `REFUND_WINDOW_DAYS` / `REFUND_MAX_PLAY_MINUTES` | `14` / `120` | Player self-serve refund rule. Keep it in line with the Refund Policy text (`public/js/legal.js`). |
 | `SENTRY_DSN` | *(none)* | Sends server and browser errors to Sentry (or GlitchTip). |

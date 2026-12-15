@@ -83,7 +83,7 @@ export const S3_SECRET_ACCESS_KEY = env.S3_SECRET_ACCESS_KEY ?? '';
 export const RESEND_API_KEY = env.RESEND_API_KEY ?? '';
 export const RESEND_API_BASE = trimSlash(env.RESEND_API_BASE ?? 'https://api.resend.com');
 export const EMAIL_FROM = env.EMAIL_FROM ?? 'Vibe-Games <hello@vibe-games.com>';
-export const SUPPORT_EMAIL = env.SUPPORT_EMAIL ?? 'support@vibe-games.com';
+export const SUPPORT_EMAIL = env.SUPPORT_EMAIL ?? 'hyperboxstudiosupport@gmail.com';
 export const COMPANY_NAME = env.COMPANY_NAME ?? 'Vibe-Games';
 
 // Admins: accounts with these (verified) emails get the admin role. Comma separated.

@@ -8,16 +8,26 @@
 import crypto from 'node:crypto';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_API_BASE, CURRENCY, STRIPE_TAX } from './config.js';
 
-// Country the platform's Stripe account is in. Creators elsewhere are onboarded
-// as "recipients" (payouts only), which Stripe supports in many more countries.
+// Country the platform's Stripe account is in.
 export const PLATFORM_COUNTRY = (process.env.STRIPE_PLATFORM_COUNTRY ?? 'US').toUpperCase();
+
+// Countries creators can be paid in. Stripe's self-serve cross-border payouts only
+// work between the US, UK, EEA, Canada and Switzerland (full service agreement, not
+// "recipient"). A platform anywhere else can only pay creators in its own country.
+// https://docs.stripe.com/connect/cross-border-payouts
+const CROSS_BORDER = ['US', 'GB', 'CA', 'CH', 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'];
+export const PAYOUT_COUNTRIES = CROSS_BORDER.includes(PLATFORM_COUNTRY) ? CROSS_BORDER : [PLATFORM_COUNTRY];
+
+// Pinned so behaviour doesn't depend on the Stripe account's default API version
+// (ours is an old account whose default is from 2019).
+const STRIPE_VERSION = '2025-08-27.basil';
 
 export const stripeEnabled = () => !!STRIPE_SECRET_KEY;
 
 export async function stripe(method, path, form) {
   const res = await fetch(`${STRIPE_API_BASE}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form && method !== 'GET' ? new URLSearchParams(form) : undefined,
   });
   const json = await res.json().catch(() => ({}));
@@ -74,15 +84,15 @@ export async function saleDetails(sessionId) {
 export function createConnectAccount({ email, userId, country }) {
   const form = {
     type: 'express',
+    // Creators only receive transfers, but under the full service agreement Stripe
+    // wants card_payments requested alongside (transfers alone needs special approval).
+    'capabilities[card_payments][requested]': 'true',
     'capabilities[transfers][requested]': 'true',
     'metadata[userId]': userId,
     'business_profile[product_description]': 'Games sold on Vibe-Games',
   };
   if (email) form.email = email;
-  if (country) {
-    form.country = country;
-    if (country !== PLATFORM_COUNTRY) form['tos_acceptance[service_agreement]'] = 'recipient';
-  }
+  if (country) form.country = country;
   return stripe('POST', '/v1/accounts', form);
 }
 export const retrieveAccount = (id) => stripe('GET', `/v1/accounts/${encodeURIComponent(id)}`);

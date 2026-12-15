@@ -109,7 +109,7 @@ function renderLocked(root) {
     <p class="muted">Anyone can sell their AI-built games here. Set up your creator account once, then every game gets a store page after a quick review.</p>
     <p><a class="btn btn-ghost btn-sm" href="/developers" data-link>Read the creator guide</a></p></div></div>
     <div class="panel pub-lock">
-      ${step === 'suspended' ? '<h3>Creator account suspended</h3><p class="muted">Your creator account is suspended. Contact support@vibe-games.com if you think this is a mistake.</p>' : `
+      ${step === 'suspended' ? '<h3>Creator account suspended</h3><p class="muted">Your creator account is suspended. Contact hyperboxstudiosupport@gmail.com if you think this is a mistake.</p>' : `
       <ol class="join-steps">${steps.map(([k, l], i) => `<li class="${i < idx ? 'done' : i === idx ? 'on' : ''}"><b>${i < idx ? '✓' : i + 1}</b>${l}</li>`).join('')}</ol>
       ${step === 'account' ? `<p class="muted">Creators need a real account so we can pay you and so players know who made the game.</p><button class="btn btn-buy" id="joinSignup">Create account</button> <button class="btn btn-ghost" id="joinLogin">Sign in</button>` : ''}
       ${step === 'verify' ? `<p class="muted">We sent a confirmation link to <b>${esc(state.user.email ?? '')}</b>. Click it, then come back here.</p><button class="btn btn-buy" id="joinResend">Resend the link</button> <button class="btn btn-ghost" id="joinRecheck">I’ve confirmed it</button>` : ''}
@@ -476,7 +476,9 @@ function modPill(g) {
 }
 
 // ---------------- Payouts (Stripe Connect) ----------------
-const COUNTRIES = [['US', 'United States'], ['GB', 'United Kingdom'], ['CA', 'Canada'], ['AU', 'Australia'], ['DE', 'Germany'], ['FR', 'France'], ['NL', 'Netherlands'], ['ES', 'Spain'], ['IT', 'Italy'], ['IE', 'Ireland'], ['SE', 'Sweden'], ['PL', 'Poland'], ['PT', 'Portugal'], ['EE', 'Estonia'], ['JP', 'Japan'], ['SG', 'Singapore'], ['NZ', 'New Zealand'], ['BR', 'Brazil'], ['MX', 'Mexico'], ['IN', 'India']];
+// The server says which countries Stripe can pay out to (PAYOUT_COUNTRIES in server/payments.js).
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryOptions = (codes) => codes.map((c) => [c, regionNames.of(c) ?? c]).sort((a, b) => a[1].localeCompare(b[1]));
 async function renderPayouts(el) {
   if (!el) return;
   let p;
@@ -495,7 +497,7 @@ async function renderPayouts(el) {
     ${p.enabled ? (p.ready
       ? '<button class="btn btn-ghost btn-sm" id="poDash">Open Stripe dashboard</button>'
       : `<p class="muted small">You get ${pct()} of net revenue on every sale, sent by Stripe to your bank. ${t.pendingCents ? 'Money you’ve already earned is waiting and goes out as soon as setup is done.' : ''}</p>
-        <div class="po-setup">${p.connected ? '' : `<label class="f"><span>Country you’ll be paid in</span><select id="poCountry">${COUNTRIES.map(([c, n]) => `<option value="${c}" ${c === p.platformCountry ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
+        <div class="po-setup">${p.connected ? '' : `<label class="f"><span>Country you’ll be paid in</span><select id="poCountry">${countryOptions(p.payoutCountries ?? [p.platformCountry]).map(([c, n]) => `<option value="${c}" ${c === p.platformCountry ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
         <button class="btn btn-buy" id="poGo">${p.connected ? 'Continue setup with Stripe' : 'Set up payouts with Stripe'}</button></div>`)
       : '<p class="muted small">Sales are being recorded. Payouts switch on once the site owner connects Stripe.</p>'}
   </section>`;

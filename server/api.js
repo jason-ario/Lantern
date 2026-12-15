@@ -17,7 +17,7 @@ import { emails, emailEnabled } from './email.js';
 import { reportError } from './monitoring.js';
 import { LEGAL_VERSIONS } from '../public/js/legal.js';
 import { hashPassword, verifyPassword, EMAIL_RE, uniqueUsername, mergeUsers, googleEnabled, googleStartUrl, googleFinish } from './auth.js';
-import { stripeEnabled, createCheckoutSession, retrieveCheckoutSession, verifyWebhook, saleDetails, createConnectAccount, retrieveAccount, createAccountLink, createLoginLink, payoutsReady, createTransfer, reverseTransfer, createRefund, PLATFORM_COUNTRY } from './payments.js';
+import { stripeEnabled, createCheckoutSession, retrieveCheckoutSession, verifyWebhook, saleDetails, createConnectAccount, retrieveAccount, createAccountLink, createLoginLink, payoutsReady, createTransfer, reverseTransfer, createRefund, PLATFORM_COUNTRY, PAYOUT_COUNTRIES } from './payments.js';
 import { signBuild, currentKeyId, publicKey } from './signing.js';
 import { cleanVibe } from '../public/js/vibe.js';
 
@@ -1166,7 +1166,7 @@ function payoutView(user) {
   const p = user.payouts ?? {};
   return {
     enabled: stripeEnabled(), connected: !!p.accountId, ready: !!p.ready, detailsSubmitted: !!p.detailsSubmitted, country: p.country ?? null,
-    platformCountry: PLATFORM_COUNTRY,
+    platformCountry: PLATFORM_COUNTRY, payoutCountries: PAYOUT_COUNTRIES,
     totals: { pendingCents: sum(['pending']), paidCents: sum(['paid']), reversedCents: sum(['reversed']), testCents: sum(['test']) },
     recent: earned.slice(-25).reverse().map((e) => ({ id: e.id, gameId: e.gameId, title: db.get('games', e.gameId)?.title ?? e.gameId, amountCents: e.amountCents, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt ?? null })),
   };
@@ -1204,6 +1204,7 @@ route('POST', '/api/creator/payouts/onboard', async ({ user, session, body, ctx 
   if (!user.payouts?.accountId) {
     const country = /^[A-Z]{2}$/.test(String(body?.country ?? '').toUpperCase()) ? String(body.country).toUpperCase() : null;
     if (!country) fail(400, 'Choose the country you’ll be paid in');
+    if (!PAYOUT_COUNTRIES.includes(country)) fail(400, 'Payouts aren’t available in that country yet');
     const acct = await createConnectAccount({ email: user.email, userId: user.id, country });
     db.update(user, { payouts: { accountId: acct.id, country, ready: payoutsReady(acct), detailsSubmitted: !!acct.details_submitted, createdAt: db.now() } });
   }
