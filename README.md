@@ -1,8 +1,8 @@
-# Vibe-Games: the premium store for vibe-coded games (prototype)
+# Vibe-Games: free and paid vibe-coded games (prototype)
 
-**[vibe-games.com](https://vibe-games.com)** · *Prompted into existence. Polished enough to pay for.*
+**[vibe-games.com](https://vibe-games.com)** · *Prompted into existence. Playable in one click.*
 
-A working vertical slice of a Steam-style marketplace for games built with AI. You can discover a game, see how it was vibed (the tools it was built with, the prompt that started it and how long it took), **try it instantly**, buy it, see it in your library, play it, save, quit, return, and continue where you left off.
+A working vertical slice of a Steam-style portal for free and paid games built with AI. You can discover a game, see how it was vibed (the tools it was built with, the prompt that started it and how long it took), **try it instantly**, buy it, see it in your library, play it, save, quit, return, and continue where you left off.
 
 > Formerly *Lantern*. The rebrand kept every internal contract working: old sessions, offline downloads and saved settings carry over automatically (see `public/js/migrate.js` and `authenticate()` in `server/api.js`).
 
@@ -91,7 +91,7 @@ Platform.game.reportPlaytime(); Platform.game.exit(); onPause / onResume
 
 ## Making your own game
 
-**Selling a game on Vibe-Games?** Read the creator guide. It's in the app at `/developers` and in [CREATORS.md](CREATORS.md). It covers the starter kit, the SDK reference, packaging, publishing, updates and the 90/10 revenue share.
+**Publishing a game on Vibe-Games?** Read the creator guide. It's in the app at `/developers` and in [CREATORS.md](CREATORS.md). It covers the starter kit, the SDK reference, packaging, publishing, updates and the 90/10 revenue share.
 
 1. Build any HTML/JS game and load `/sdk/v1/platform-sdk.js` in `index.html`.
 2. Add a `manifest.json` with `name`, `version`, `entry`, `"sdk": "1"` and an optional `achievements` list.

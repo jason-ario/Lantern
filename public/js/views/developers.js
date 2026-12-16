@@ -135,7 +135,7 @@ with Platform.storage and unlock "first_flight" after the first landing.`, 'text
       <div><h4>Feel first, features later</h4><p>Ask for controls that feel great before menus, story or upgrades. A game that's fun to move around in survives every later prompt.</p></div>
       <div><h4>Paste the error, not a summary</h4><p>Copy the console error and the steps that caused it. Your assistant fixes a stack trace far faster than “it's broken”.</p></div>
       <div><h4>Play every build</h4><p>Vibe coding is a loop: prompt, play, react. Five-minute loops beat one giant prompt, every time.</p></div>
-      <div><h4>Ask for the boring bits</h4><p>Save migrations, pause on tab hide, touch controls and window resizing are all one prompt away. They're what make a game feel premium.</p></div>
+      <div><h4>Ask for the boring bits</h4><p>Save migrations, pause on tab hide, touch controls and window resizing are all one prompt away. They're what make a game feel finished.</p></div>
       <div><h4>Keep it bundled</h4><p>If your assistant reaches for a CDN, a Google Font or an API, tell it to download the file into the folder instead. The sandbox blocks the network.</p></div>
       <div><h4>Show your vibe</h4><p>When you publish, pick the tools you used, paste the first prompt and add your build time. Players love the story, and they can find your game by tool.</p></div>
     </div>
@@ -356,8 +356,8 @@ export async function render(root) {
     <header class="dv-hero">
       <div class="dv-hero-text">
         <div class="eyebrow">vibe-games for creators</div>
-        <h1>You vibed it.<br>Now sell it. Keep <span>${pct}</span>.</h1>
-        <p>If you built it with AI and it runs in a browser, it can be a premium game on Vibe-Games: owned forever, playable in one click and offline, with cloud saves and achievements built in. This guide goes from first prompt to first sale.</p>
+        <h1>You vibed it.<br>Now ship it. <span>Free or paid.</span></h1>
+        <p>If you built it with AI and it runs in a browser, it can be on Vibe-Games, free or at a price you set: owned forever, playable in one click and offline, with cloud saves and achievements built in. If you charge, you keep ${pct} of net revenue. This guide goes from first prompt to first player.</p>
         <div class="dv-cta"><a class="btn btn-buy btn-lg" href="/creator/vibe-games-starter.zip" download>Download starter kit</a><a class="btn btn-ghost btn-lg" href="#vibe">Get the AI brief</a><a class="btn btn-ghost btn-lg" href="/publish" data-link>Open Publish</a></div>
       </div>
       <div class="dv-hero-stats">

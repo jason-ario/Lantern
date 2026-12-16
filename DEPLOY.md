@@ -19,6 +19,8 @@ Vibe-Games is one Node process with no dependencies. It needs **Node 22+** and, 
 | `STRIPE_PLATFORM_COUNTRY` | `US` | Country of your Stripe account. From the US, UK, EEA, Canada or Switzerland you can pay creators in any of those regions; from anywhere else, only creators in the same country. |
 | `TRAILER_MAX_MB` | `200` | Largest store-page trailer (MP4/WebM) a creator can upload. Trailers are streamed to disk and copied to object storage once; mind your disk size. |
 | `REFUND_WINDOW_DAYS` / `REFUND_MAX_PLAY_MINUTES` | `14` / `120` | Player self-serve refund rule. Keep it in line with the Refund Policy text (`public/js/legal.js`). |
+| `ADSENSE_CLIENT` | *(none)* | Your AdSense publisher ID (`ca-pub-…`). On its own it only publishes `/ads.txt` and the ownership tag, so Google can verify and review the site. |
+| `ADSENSE_SLOT` | *(none)* | Number of one responsive display ad unit. Setting it turns ads on. Remove it to turn them off. See [Ads](#ads-google-adsense). |
 | `SENTRY_DSN` | *(none)* | Sends server and browser errors to Sentry (or GlitchTip). |
 | `DATA_DIR` | `./data` | Where everything the server writes lives: `db.json`, uploaded builds, uploaded images and the signing key. Point it at your persistent disk. |
 | `PACKAGE_SIGNING_KEY` | generated | ECDSA P-256 private key that signs every game build. Create one with `npm run gen:signing-key` and keep it **stable**: players' browsers pin the matching public key. If it's unset, a key is generated into `DATA_DIR/keys`, which is fine only if `DATA_DIR` is persistent. |
@@ -160,6 +162,15 @@ Put it behind an HTTPS proxy such as Caddy or nginx, or use your host's built-in
 - **Postgres:** set `DATABASE_URL` (the Blueprint wires Render Postgres up for you). On first start with an empty database, the existing `DATA_DIR/db.json` is imported. The server keeps data in memory and writes changes through, so run **one** instance.
 - **Object storage:** create a Cloudflare R2 bucket (or S3), an API token with read/write on it, and set the `S3_*` variables. Endpoint for R2: `https://<account-id>.r2.cloudflarestorage.com`.
 - **Backups:** `npm run backup` writes a gzipped snapshot to `backups/` and uploads it to the bucket; the Blueprint runs it daily as a cron job. Restore with `npm run restore -- backups/<file>` (or just the file name, to fetch it from the bucket) while the server is stopped. Also keep your database provider's own backups on.
+
+## Ads (Google AdSense)
+
+1. Set `ADSENSE_CLIENT` and deploy. Check `https://vibe-games.com/ads.txt`.
+2. In AdSense, add `vibe-games.com` under Sites, verify with the ads.txt or meta tag option, and request review.
+3. In AdSense → Privacy & messaging, publish the European regulations message. Google requires a certified consent tool for visitors in the EEA, UK and Switzerland.
+4. Once approved, create one responsive **Display** unit, set its number as `ADSENSE_SLOT`, and deploy. Leave **Auto ads off**: the site places its own slots.
+
+Ads appear on the store home, search and game pages (not on sample, placeholder or unpublished games), never to admins. Those pages get the looser CSP AdSense requires. All other pages, `/play` above all, keep the strict one, because downloaded games inherit the policy of the page they run in. Moving between the two kinds of page is a full page load. The list is in `public/js/ad-paths.js`; never add `/play` to it.
 
 ## Error tracking
 

@@ -1354,3 +1354,11 @@ body.in-game .site-footer { display: none; }
 .adm-alert ul { margin: 8px 0 0; padding-left: 18px; }
 .gp-video-error { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: #0a0614cc; color: #cfc6ec; font-size: 12px; }
 .gp-stage { position: relative; }
+
+/* Ads (AdSense): the slot takes no room until an ad has actually loaded. */
+.ad-slot { clear: both; overflow: hidden; }
+.ad-slot ins.adsbygoogle { display: block; }
+.ad-slot ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+.ad-label { display: none; margin-bottom: 6px; color: var(--text-3); font: 500 11px/1 var(--ui); }
+.ad-slot:has(ins[data-ad-status="filled"]) { margin: 0 0 38px; }
+.ad-slot:has(ins[data-ad-status="filled"]) .ad-label { display: block; }

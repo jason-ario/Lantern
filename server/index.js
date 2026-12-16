@@ -17,7 +17,8 @@ import { emailEnabled } from './email.js';
 import { initSigning } from './signing.js';
 import { packageDir } from './packages.js';
 import { PORT, DB_FILE, DATA_DIR, USER_MEDIA_DIR, TRUST_PROXY, IS_PROD, ADMIN_OPEN, ADMIN_PASSWORD, ACCOUNT_MODE, GAMES_ORIGIN, PUBLIC_URL, DATABASE_URL, ADMIN_EMAILS } from './config.js';
-import { PUBLISHED_PACKAGES_DIR, BUILTIN_PACKAGES_DIR } from './config.js';
+import { PUBLISHED_PACKAGES_DIR, BUILTIN_PACKAGES_DIR, ADSENSE_CLIENT, ADSENSE_SLOT } from './config.js';
+import { isAdPath } from '../public/js/ad-paths.js';
 import { stripeEnabled } from './payments.js';
 import { googleEnabled } from './auth.js';
 
@@ -56,6 +57,17 @@ function platformCsp(nonce) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data: blob:", `img-src 'self' data: blob:${g}`,
     "media-src 'self' data: blob:", `frame-src 'self'${g}`, `connect-src 'self' data: blob:${g}`,
+    "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+  ].join('; ');
+}
+// CSP for the pages that show ads (see public/js/ad-paths.js). AdSense only supports a strict
+// nonce policy, not a list of domains: https://support.google.com/adsense/answer/16283098
+// Downloaded games run in a srcdoc frame that inherits the page's CSP, so /play must never get this one.
+function adsCsp(nonce) {
+  return [
+    "default-src 'self' https:", `script-src 'nonce-${nonce}' 'unsafe-inline' 'unsafe-eval' 'strict-dynamic' https: http:`,
+    "style-src 'self' 'unsafe-inline' https:", "font-src 'self' https: data: blob:", "img-src 'self' https: data: blob:",
+    "media-src 'self' https: data: blob:", "frame-src 'self' https:", "connect-src 'self' https: data: blob:",
     "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ].join('; ');
 }
@@ -258,13 +270,25 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       res.end(SW_SOURCE); return;
     }
+    if (p === '/ads.txt' && ADSENSE_CLIENT) {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(`google.com, ${ADSENSE_CLIENT.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`); return;
+    }
     if (isAsset && p !== '/index.html') { sendFile(res, file, headers); return; }
     if (path.extname(p) && p !== '/' && p !== '/index.html') { res.writeHead(404); res.end('Not found'); return; }
     const nonce = crypto.randomBytes(16).toString('base64');
-    const html = INDEX_HTML.replace('<script type="module" src="/js/app.js">', `<script type="module" nonce="${nonce}" src="/js/app.js">`);
+    // The service worker asks for the offline shell with X-Vibe-Shell: that copy is also used for
+    // offline play, so it must be the ad-free page.
+    const withAds = !!ADSENSE_SLOT && isAdPath(p) && !req.headers['x-vibe-shell'];
+    const adTags = [
+      ADSENSE_CLIENT && `<meta name="google-adsense-account" content="${ADSENSE_CLIENT}">`,
+      ADSENSE_SLOT && `<meta name="vibe-ads" content="${withAds ? 'on' : 'off'}" data-client="${ADSENSE_CLIENT}" data-slot="${ADSENSE_SLOT}">`,
+      withAds && `<script async nonce="${nonce}" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}" crossorigin="anonymous"></script>`,
+    ].filter(Boolean).map((t) => `${t}\n`).join('');
+    const html = INDEX_HTML.replace('<script type="module" src="/js/app.js">', `${adTags}<script type="module" nonce="${nonce}" src="/js/app.js">`);
     res.writeHead(200, {
-      ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': platformCsp(nonce),
-      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff',
+      ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': withAds ? adsCsp(nonce) : platformCsp(nonce),
+      'X-Frame-Options': 'DENY', 'Referrer-Policy': withAds ? 'strict-origin-when-cross-origin' : 'same-origin', ...(withAds ? { 'X-Vibe-Ads': '1' } : {}), 'X-Content-Type-Options': 'nosniff',
     });
     res.end(html);
   } catch (err) {
@@ -278,6 +302,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Vibe-Games running at http://localhost:${PORT}`);
   console.log(`  payments: ${stripeEnabled() ? 'Stripe' : 'demo wallet'} · Google sign-in: ${googleEnabled() ? 'on' : 'off'} · games origin: ${GAMES_ORIGIN || 'same as platform'}`);
+  console.log(`  ads: ${ADSENSE_SLOT ? 'AdSense on store, search and game pages' : ADSENSE_CLIENT ? 'AdSense site verification only (set ADSENSE_SLOT to show ads)' : 'off'}`);
+  if ((process.env.ADSENSE_CLIENT && !ADSENSE_CLIENT) || (process.env.ADSENSE_SLOT && !ADSENSE_SLOT)) console.warn('  ! ADSENSE_CLIENT must look like ca-pub-1234567890123456 and ADSENSE_SLOT must be the number of an ad unit; ignoring the invalid value.');
   if (GAMES_ORIGIN && !PUBLIC_URL) console.warn('  ! GAMES_ORIGIN is set without PUBLIC_URL — game frames can be embedded by any site');
   console.log(`  data: ${db.backend() === 'postgres' ? 'Postgres' : DATA_DIR} · uploads: ${storageEnabled() ? 'object storage + disk' : 'disk'} · accounts: ${ACCOUNT_MODE} · publishing: ${ADMIN_OPEN ? 'open (local dev)' : 'creator accounts'}${IS_PROD ? ' · production' : ''}`);
   if (IS_PROD && !storageEnabled()) console.warn('  ! Object storage (S3_BUCKET…) is not set: uploaded games, art and trailers live only on this disk. Without a persistent disk they vanish on every redeploy or restart.');

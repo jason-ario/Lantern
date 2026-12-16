@@ -3,7 +3,7 @@
 // fill in the [bracketed] details before taking real payments.
 // Bump a version whenever its text changes materially; the server records which
 // version each player / creator accepted.
-export const LEGAL_VERSIONS = { terms: '2026-09-29', privacy: '2026-09-29', creators: '2026-09-29', refunds: '2026-09-29' };
+export const LEGAL_VERSIONS = { terms: '2026-09-29', privacy: '2026-12-16', creators: '2026-09-29', refunds: '2026-09-29' };
 
 const CO = '[Company legal name]';
 const ADDR = '[Registered address]';
@@ -37,7 +37,8 @@ export const LEGAL_DOCS = {
       ['Why we use it', 'To run your account and library, sell and deliver games, keep your saves in sync, rank games by how people play them, prevent fraud and abuse, send you receipts and account emails, learn how people find the store, and fix errors. The legal bases are performing our contract with you, our legitimate interests in running a safe store, and legal obligations (for example tax records).'],
       ['What games can see', 'Games never see your email or account id. Each game gets a pseudonymous player id that is different in every game, plus your display name.'],
       ['Who helps us', 'Stripe (payments and creator payouts), Resend (email), Render (hosting and database), Cloudflare or another S3-compatible provider (file storage and backups), Sentry (error reports), and Google (if you use Google sign-in). They process data only on our instructions. Some are in the US; transfers use standard contractual clauses or equivalent safeguards.'],
-      ['Cookies', 'We use one essential cookie to keep you signed in. We don’t use advertising or cross-site tracking cookies. The site also stores data in your browser (for example downloaded games) so it works offline.'],
+      ['Cookies', 'We use one essential cookie to keep you signed in. On pages that show ads, Google and its partners may also set advertising cookies (see Advertising). The site also stores data in your browser (for example downloaded games) so it works offline.'],
+      ['Advertising', 'The store, search and game pages may show ads from Google AdSense. Third-party vendors, including Google, use cookies, web beacons, IP addresses or similar identifiers to show and measure ads, including ads based on your earlier visits to this and other websites. Google and those vendors use this data under their own privacy policies; see <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">how Google uses data from sites that use its services</a>. You can turn off personalised ads in <a href="https://myadcenter.google.com/" target="_blank" rel="noopener">Google’s ad settings</a>, or opt out of many other vendors at <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener">aboutads.info</a>. Where the law requires consent, we ask for it first. We don’t give advertisers your name, email or play history, and no ads are placed by us inside games.'],
       ['How long we keep it', 'Account data for as long as your account exists. Purchase records for as long as tax law requires (typically 6–10 years). Error reports for 90 days. Email logs for 30 days.'],
       ['Your rights', 'You can access, correct, export or delete your data, object to some uses, and complain to your data protection authority. Email us to use these rights; we’ll answer within 30 days. Deleting your account removes your library access.'],
       ['Children', 'Vibe-Games isn’t directed at children under 13, and we don’t knowingly collect their data.'],

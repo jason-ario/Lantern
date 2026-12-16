@@ -1,8 +1,8 @@
-# Selling your game on Vibe-Games
+# Publishing your game on Vibe-Games
 
 The full, interactive version of this guide is on the Vibe-Games site at **`/developers`**. It includes an earnings calculator and a launch checklist. This file is the same guide for people reading the repo.
 
-You vibed it. Now sell it. If you built it with AI and it runs in a browser, it can be a premium game on Vibe-Games. Players own it forever, can play it instantly or offline, and get cloud saves and achievements built in.
+You vibed it. Now ship it. If you built it with AI and it runs in a browser, it can be on Vibe-Games, free or at a price you set. Players own it forever, can play it instantly or offline, and get cloud saves and achievements built in.
 
 ---
 

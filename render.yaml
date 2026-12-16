@@ -64,6 +64,11 @@ services:
         sync: false
       - key: S3_REGION
         value: auto
+      # Ads (Google AdSense): see DEPLOY.md
+      - key: ADSENSE_CLIENT
+        sync: false
+      - key: ADSENSE_SLOT
+        sync: false
       # Error tracking
       - key: SENTRY_DSN
         sync: false

@@ -19,6 +19,7 @@ import { openAuth } from './views/auth.js';
 import { flush } from './offline/sync.js';
 import * as packages from './offline/packages.js';
 import { setNavigator, setPrevious } from './nav.js';
+import { needsFullLoad } from './ads.js';
 import { migrateLegacyStorage } from './migrate.js';
 
 const routes = [
@@ -71,6 +72,7 @@ let renderSeq = 0;
 let lastNonPlay = '/store';
 
 export async function navigate(path, { replace = false } = {}) {
+  if (needsFullLoad(path)) { location[replace ? 'replace' : 'assign'](path); return; }
   const same = path === location.pathname + location.search;
   history[replace || same ? 'replaceState' : 'pushState']({}, '', path);
   await render();

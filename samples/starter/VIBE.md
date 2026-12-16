@@ -72,7 +72,7 @@ Save keys use `A–Z a–z 0–9 _ . -`, 1–64 characters. Save at checkpoints 
 can migrate old data. `launch.mode === 'demo'` means a free 5-minute demo:
 make those minutes great, because progress carries over when players buy.
 
-## Quality bar (it's a premium store)
+## Quality bar
 
 - Feels good in the first 10 seconds: clear goal, responsive controls, sound.
 - Works with mouse **and** touch, or say which input it needs.

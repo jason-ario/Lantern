@@ -104,6 +104,13 @@ export const STRIPE_TAX = env.STRIPE_TAX === '1';
 export const REFUND_WINDOW_DAYS = Number(env.REFUND_WINDOW_DAYS ?? 14);
 export const REFUND_MAX_PLAY_MINUTES = Number(env.REFUND_MAX_PLAY_MINUTES ?? 120);
 
+// Ads (Google AdSense). ADSENSE_CLIENT alone publishes /ads.txt and the ownership meta tag, so
+// Google can verify and review the site; no Google script loads yet. Adding ADSENSE_SLOT (the id of
+// one responsive display unit) turns ads on. Malformed values are ignored (see the startup log).
+const adClient = (env.ADSENSE_CLIENT ?? '').trim().replace(/^pub-/, 'ca-pub-');
+export const ADSENSE_CLIENT = /^ca-pub-\d{10,20}$/.test(adClient) ? adClient : '';
+export const ADSENSE_SLOT = ADSENSE_CLIENT && /^\d{6,20}$/.test((env.ADSENSE_SLOT ?? '').trim()) ? env.ADSENSE_SLOT.trim() : '';
+
 // Error tracking (Sentry-compatible DSN).
 export const SENTRY_DSN = env.SENTRY_DSN ?? '';
 export const RELEASE = env.RENDER_GIT_COMMIT ?? env.RELEASE ?? 'dev';

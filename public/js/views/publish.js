@@ -106,7 +106,7 @@ function renderLocked(root) {
   const idx = steps.findIndex(([k]) => k === step);
   root.innerHTML = `<div class="page publish">
     <div class="pub-head"><div><div class="eyebrow">vibe-games publish</div><h1>Ship your vibe-coded game</h1>
-    <p class="muted">Anyone can sell their AI-built games here. Set up your creator account once, then every game gets a store page after a quick review.</p>
+    <p class="muted">Anyone can publish their AI-built games here, free or paid. Set up your creator account once, then every game gets a store page after a quick review.</p>
     <p><a class="btn btn-ghost btn-sm" href="/developers" data-link>Read the creator guide</a></p></div></div>
     <div class="panel pub-lock">
       ${step === 'suspended' ? '<h3>Creator account suspended</h3><p class="muted">Your creator account is suspended. Contact hyperboxstudiosupport@gmail.com if you think this is a mistake.</p>' : `
@@ -145,7 +145,7 @@ export async function render(root, _, query) {
   root.innerHTML = `<div class="page publish">
     <div class="pub-head">
       <div><div class="eyebrow">vibe-games publish --prototype</div><h1>Ship your vibe-coded game</h1>
-      <p class="muted">You prompted it, you played it, you fixed the weird bug at 2am. Now sell it. Any HTML/JS/WebGL game becomes a premium, ownable title that plays in one click. Zip it, tell us how it was vibed, publish.</p>
+      <p class="muted">You prompted it, you played it, you fixed the weird bug at 2am. Now share it, free or at a price you set. Any HTML/JS/WebGL game plays here in one click. Zip it, tell us how it was vibed, publish.</p>
       <p class="pub-guide-link"><a href="/developers" data-link>New here? Read the creator guide →</a> <span class="muted small">SDK reference, packaging, pricing and the ${pct()} revenue share.</span></p></div>
       <ol class="pub-steps"><li class="on" data-s="1"><b>1</b>Vibe it<small>Your AI + our SDK</small></li><li data-s="2"><b>2</b>Package<small>.zip with manifest.json</small></li><li data-s="3"><b>3</b>Describe<small>Store page + the vibe</small></li><li data-s="4"><b>4</b>Ship<small>Reviewed, then live</small></li></ol>
     </div>

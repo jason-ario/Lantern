@@ -208,7 +208,7 @@ try {
     check('Publish page lists your games with "Publish update"', true);
     // Creator guide + starter kit + earnings
     await page.goto(`${A}/developers`); await page.waitForSelector('.dv-hero');
-    check('Creator guide renders with the revenue share', (await page.textContent('.dv-hero h1')).includes('90%') && (await page.$$('.dv-sec')).length >= 10);
+    check('Creator guide renders with the revenue share', (await page.textContent('.dv-hero')).includes('90%') && (await page.$$('.dv-sec')).length >= 10);
     const kit = await fetch(`${A}/creator/vibe-games-starter.zip`);
     const starter = await api('POST', '/api/publish', { title: 'Firefly Jar', version: '1.0.0', priceCents: 499, tags: ['Casual'], package: { filename: 'vibe-games-starter.zip', dataBase64: Buffer.from(await kit.arrayBuffer()).toString('base64') } });
     check('Starter kit downloads and publishes cleanly', kit.ok && starter.status === 200, starter.body?.error);

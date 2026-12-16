@@ -3,6 +3,7 @@ import { esc, price, priceTag, ratingLabel, date, rankBadges, genreTags, $ } fro
 import { TOOL_BY_ID } from '../vibe.js';
 import { storeBar, bindStoreBar } from './store.js';
 import { go } from '../nav.js';
+import { adSlot, fillAds } from '../ads.js';
 
 export async function render(root, _, query) {
   const q = (query.get('q') ?? '').trim();
@@ -51,6 +52,7 @@ export async function render(root, _, query) {
           <span class="res-price">${priceTag(g, { compact: true })}</span>
         </a>`;
       }).join('') || '<div class="empty-state"><h2>Nothing vibes with that</h2><p>Try a different search, or loosen a filter.</p></div>'}</div>
+      ${results.length ? adSlot() : ''}
     </div>
     <aside class="search-side">
       <div class="panel">
@@ -73,6 +75,7 @@ export async function render(root, _, query) {
     </aside>
   </div>`;
   bindStoreBar(root);
+  fillAds(root);
   $('#sSort', root).onchange = (e) => go(link({ sort: e.target.value }));
   return null;
 }

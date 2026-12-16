@@ -4,6 +4,7 @@ import { openAuth, requireAccount } from './auth.js';
 import { avatar, esc, logo, price, ratingLabel, tagChips, date, bytes, hours, ago, icons, toast, modal, rankBadges, compact, vibeChips, vibeTime, $, $$ } from '../ui.js';
 import { storeBar, bindStoreBar } from './store.js';
 import { openCheckout } from './checkout.js';
+import { adSlot, fillAds } from '../ads.js';
 
 const FEATURE_ICONS = { 'Cloud Saves': icons.cloud, Achievements: icons.trophy, 'Instant Play': icons.bolt, 'Offline Progress': icons.clock };
 
@@ -121,6 +122,8 @@ export async function render(root, [id], query) {
           </div>
         </section>
 
+        ${g.sample || g.version?.placeholder || (g.listing && g.listing !== 'live') ? '' : adSlot()}
+
         <section class="gp-sec" id="reviews">
           <h3>Player reviews</h3>
           <div id="revBody"><div class="spinner"></div></div>
@@ -153,6 +156,7 @@ export async function render(root, [id], query) {
     </div>
   </div>`;
   bindStoreBar(root);
+  fillAds(root);
 
   // media viewer
   const stage = $('#stage', root);

@@ -15,7 +15,7 @@ const PRECACHE = __PRECACHE__;
 const API_CACHEABLE = /^\/api\/(state|catalog|library|profile|wishlist|orders|keys\/packages|games\/[^/]+(\/achievements)?)$/; // saves: see offline/sync.js
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(PRECACHE.map((u) => (u === '/' ? new Request('/', { headers: { 'X-Vibe-Shell': '1' } }) : u)))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -62,7 +62,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       try {
         const res = await Promise.race([fetch(req), timeout(4000)]);
-        if (res.ok && url.pathname === '/') (await caches.open(SHELL)).put('/', res.clone());
+        // The offline shell also runs downloaded games, so never store the page that carries ads.
+        if (res.ok && url.pathname === '/' && !res.headers.has('X-Vibe-Ads')) (await caches.open(SHELL)).put('/', res.clone());
         return res;
       } catch {
         return (await caches.match('/', { cacheName: SHELL })) ?? Response.error();

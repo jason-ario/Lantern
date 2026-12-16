@@ -2,6 +2,7 @@ import { state, released, shelf, byDiscovery } from '../state.js';
 import { esc, logo, capsule, cover, price, priceTag, ratingLabel, tagChips, date, icons, rankBadges, compact, vibeTime, genreTags, bytes, $, $$ } from '../ui.js';
 import { TOOL_BY_ID } from '../vibe.js';
 import { go } from '../nav.js';
+import { adSlot, fillAds } from '../ads.js';
 
 export function storeBar(active = 'home', q = '') {
   return `<div class="store-bar"><div class="page store-bar-inner">
@@ -87,8 +88,8 @@ export async function render(root) {
       <section class="vg-hero">
         <div>
           <span class="vg-hero-kicker"><i></i>The shelves are being stocked</span>
-          <h1>Prompted into existence.<br><em>Polished enough to pay&nbsp;for.</em></h1>
-          <p>Vibe-Games is the premium store for games built with AI. The first games are on their way. Made one yourself? Be the first on the shelf.</p>
+          <h1>Prompted into existence.<br><em>Playable in one&nbsp;click.</em></h1>
+          <p>Vibe-Games is the home of games built with AI, free and paid. The first games are on their way. Made one yourself? Be the first on the shelf.</p>
           <div class="vg-cta">
             <a class="btn btn-buy btn-lg" href="/developers" data-link>Ship your vibe-coded game</a>
             <a class="btn btn-ghost btn-lg" href="/publish" data-link>Open Publish</a>
@@ -115,8 +116,8 @@ export async function render(root) {
     <section class="vg-hero">
       <div>
         <span class="vg-hero-kicker"><i></i>${released().length} vibe-coded ${released().length === 1 ? "game" : "games"} · play ${released().length === 1 ? "it" : "any of them"} in one click</span>
-        <h1>Prompted into existence.<br><em>Polished enough to pay&nbsp;for.</em></h1>
-        <p>Vibe-Games is the premium store for games built with AI. Every game here was made by a human with a vision and a coding assistant with no sleep schedule. No installs, no launchers: hit play and you're in.</p>
+        <h1>Prompted into existence.<br><em>Playable in one&nbsp;click.</em></h1>
+        <p>Vibe-Games is the home of games built with AI, free and paid. Every game here was made by a human with a vision and a coding assistant with no sleep schedule. No installs, no launchers: hit play and you're in.</p>
         <div class="vg-cta">
           <a class="btn btn-buy btn-lg" href="/search?demo=1" data-link>${icons.play} Play something now</a>
           <a class="btn btn-ghost btn-lg" href="/developers" data-link>Ship your vibe-coded game</a>
@@ -171,6 +172,8 @@ export async function render(root) {
       <div class="cover-row" id="trending">${trending.map((g) => cover(g, { sub: `<span>${esc(g.title)}</span>${priceTag(g, { compact: true })}` })).join('')}</div>
     </section>
 
+    ${adSlot()}
+
     <section class="block">
       <div class="tabs" role="tablist">
         ${tabs.top.length ? '<button data-tab="top">Top sellers</button>' : ''}<button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
@@ -210,6 +213,7 @@ export async function render(root) {
     </section>` : ''}
   </div>`;
   bindStoreBar(root);
+  fillAds(root);
 
   // --- featured carousel ---
   // A game with a trailer plays it (muted until the viewer turns sound on) in place of the

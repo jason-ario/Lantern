@@ -2,7 +2,7 @@
   "name": "vibe-games",
   "version": "0.1.0",
   "private": true,
-  "description": "Vibe-Games \u2014 the premium marketplace for vibe-coded games (prototype)",
+  "description": "Vibe-Games \u2014 free and paid vibe-coded games (prototype)",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -17,6 +17,7 @@
     "test:features": "node scripts/test-features.mjs",
     "test:content": "node scripts/test-content.mjs",
     "test:media": "node scripts/test-media.mjs",
+    "test:ads": "node scripts/test-ads.mjs",
     "gen:signing-key": "node scripts/gen-signing-key.mjs",
     "build:starter": "node scripts/build-starter.mjs",
     "test:launch": "node scripts/test-launch.mjs",
