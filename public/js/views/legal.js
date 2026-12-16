@@ -14,7 +14,7 @@ export async function render(root, [doc = 'terms']) {
       <h1>${d.title}</h1>
       <p class="legal-summary">${d.summary}</p>
       <p class="muted small">Last updated ${new Date(`${LEGAL_VERSIONS[key]}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-      ${state.creator?.admin ? '<div class="sample-banner"><b>Draft</b> Visible to admins only: have a lawyer review these texts and replace the [bracketed] details before launch.</div>' : ''}
+      ${state.creator?.admin ? '<div class="sample-banner"><b>Draft</b> Visible to admins only: have a lawyer review these texts, and add your legal name, postal address and governing law.</div>' : ''}
       ${d.sections.map(([h, body], i) => `<section><h2><span>${i + 1}.</span> ${h}</h2><p>${body}</p></section>`).join('')}
     </article>
   </div>`;

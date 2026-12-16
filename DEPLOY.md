@@ -183,7 +183,7 @@ Create a project in Sentry (platform: Node.js), copy its DSN into `SENTRY_DSN`. 
 3. Resend domain verified; `RESEND_API_KEY` set. Sign up with your admin email and confirm it: `/admin` should open.
 4. R2 bucket + `S3_*` set; run the backup job once from the Render dashboard and check `backups/` in the bucket.
 5. `SENTRY_DSN` set; uptime monitor on `/healthz`.
-6. Legal texts reviewed by a lawyer and the `[bracketed]` details filled in (`public/js/legal.js`), bump `LEGAL_VERSIONS` if the text changed.
+6. Legal texts reviewed by a lawyer and the seller’s legal name, postal address and governing law added (`public/js/legal.js`), bump `LEGAL_VERSIONS` if the text changed.
 7. Custom domain + `GAMES_ORIGIN` domain live over HTTPS; Stripe webhook and Google redirect URLs point at vibe-games.com.
 8. Do a real £/$1 test purchase with a live card, refund it, and check the transfer and reversal in Stripe.
 
