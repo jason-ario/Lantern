@@ -1,3 +1,4 @@
+import { loadingArt } from '../loading.js';
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, logo, hours, ago, date, bytes, icons, toast, $, $$ } from '../ui.js';
@@ -22,6 +23,7 @@ function sideItem(g, active) {
 }
 
 export async function render(root, [id]) {
+  root.innerHTML = '<div class="page"><div role="status" aria-label="Loading library" class="skeleton-hero"></div></div>';
   const lib = await api.library();
   const entries = lib.map((e) => ({ ...e, g: state.byId.get(e.gameId) })).filter((e) => e.g);
   const recent = entries.filter((e) => e.lastPlayedAt).sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt));
@@ -70,7 +72,7 @@ function renderHome(main, entries, recent) {
   };
   const updates = entries.filter((e) => packages.status(e.g) === 'update');
   const card = (e, big) => `<div class="lib-card ${big ? 'big' : ''}">${badge(e.g)}
-      <a class="lib-card-art" href="/library/${esc(e.g.id)}" data-link style="background-image:url('${esc(e.g.media.cover)}')">${logo(e.g, 'cover')}</a>
+      <a class="lib-card-art" data-cover="${esc(e.g.media.cover)}" href="/library/${esc(e.g.id)}" data-link style="background-image:url('${esc(e.g.media.cover)}')">${logo(e.g, 'cover')}</a>
       <a class="lib-card-play" href="/play/${esc(e.g.id)}" data-link aria-label="Play ${esc(e.g.title)}">${icons.play}</a>
       <div class="lib-card-meta">${big ? `<b>${esc(e.g.title)}</b>` : ''}<span>${e.lastPlayedAt ? `${ago(e.lastPlayedAt)} · ${hours(e.playtimeSeconds)}` : 'Not played yet'}</span></div>
     </div>`;
@@ -86,6 +88,7 @@ function renderHome(main, entries, recent) {
     <div class="sec-h"><h2>All games <span class="muted">(${entries.length})</span></h2><span class="sec-note">Sorted by name</span></div>
     <div class="lib-grid">${[...entries].sort((a, b) => a.g.title.localeCompare(b.g.title)).map((e) => card(e, false)).join('')}</div>
   </div>`;
+  for(const el of main.querySelectorAll('[data-cover]')) loadingArt(el,el.dataset.cover);
   $$('[data-update]', main).forEach((b) => b.addEventListener('click', async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
     const e = entries.find((x) => x.g.id === b.dataset.update); if (!e) return;
@@ -122,9 +125,9 @@ async function renderDetail(main, entry) {
     </div>
     <div class="ld-body">
       <div class="ld-col">
-        <section class="panel"><h3>Achievements</h3><div id="ldAch" class="ach-list"><div class="muted">Loading…</div></div></section>
-        <section class="panel"><h3>Cloud saves <span class="muted small">— written by the game through Platform.storage</span></h3><div id="ldSaves"><div class="muted">Loading…</div></div></section>
-        <section class="panel"><h3>What's new</h3><div id="ldNews"><div class="muted">Loading…</div></div></section>
+        <section class="panel"><h3>Achievements</h3><div id="ldAch" class="ach-list"><div role="status" aria-label="Loading" class="loading-row"></div></div></section>
+        <section class="panel"><h3>Cloud saves <span class="muted small">— written by the game through Platform.storage</span></h3><div id="ldSaves"><div role="status" aria-label="Loading" class="loading-row"></div></div></section>
+        <section class="panel"><h3>What's new</h3><div id="ldNews"><div role="status" aria-label="Loading" class="loading-row"></div></div></section>
       </div>
       <div class="ld-col side">
         <section class="panel">
@@ -141,6 +144,7 @@ async function renderDetail(main, entry) {
       </div>
     </div>
   </div>`;
+  loadingArt(main.querySelector('.ld-hero'),g.media.hero);
 
   const block = $('#offlineBlock', main);
   const refreshBlock = () => { if (block.isConnected) block.innerHTML = offlineBlock(g); };

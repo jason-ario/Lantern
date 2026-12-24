@@ -127,7 +127,7 @@ export async function render(root, [id], query) {
         <section class="gp-sec" id="reviews">
           <h3>Player reviews</h3>
           ${g.demo?'<div class="tabs" id="editions"><button class="on" data-ed="full">Full game</button><button data-ed="demo">Demo</button></div>':''}
-          <div id="revBody"><div class="spinner"></div></div>
+          <div id="revBody"><div class="loading-row" role="status" aria-label="Loading reviews"></div></div>
         </section>
       </div>
 
@@ -265,7 +265,7 @@ export async function render(root, [id], query) {
   editions.forEach(btn=>btn.onclick=()=>{
     edition=btn.dataset.ed;editing=false;revFilter=null;
     editions.forEach(b=>b.classList.toggle('on',b===btn));
-    revBody.textContent='Loading reviews…';loadReviews();
+    revBody.innerHTML='<div class="loading-row" role="status" aria-label="Loading reviews"></div>';loadReviews();
   });
   loadReviews();
   $('#reportGame', root)?.addEventListener('click', () => requireAccount('Sign in to report a game.', () => openReport('game', g.id, g.title)));

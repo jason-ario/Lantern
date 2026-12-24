@@ -1,3 +1,4 @@
+import { loadingArt } from '../loading.js';
 import {mountFeed,mountReplays,signal} from './streams.js';
 import { api } from '../api.js';
 import { state, released, shelf } from '../state.js';
@@ -169,8 +170,9 @@ export async function render(root) {
         <a href="/publish" data-link><h2>${codeIcon}Game developers</h2><p>Show off your trailer, gather demo reviews and sell your game from its store page.</p><b>List your game →</b></a>
       </section>
       ${adSlot()}
-      <div class="heading"><h2>Browse by genre</h2><a href="/search" data-link>Search games</a></div>
-      <div class="actions genres"><a class="plain" href="/search?max=0" data-link>Free games</a>${topTags.map(t=>`<a class="plain" href="/search?tag=${encodeURIComponent(t)}" data-link>${esc(t)}</a>`).join('')}</div>
+      ${topTags.length ? `<nav class="tags genres" aria-label="Browse by genre">
+        ${topTags.map(t=>`<a href="/search?tag=${encodeURIComponent(t)}" data-link>${esc(t)}</a>`).join('')}
+      </nav>` : ''}
       <div class="heading"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18l7-7 4 4 9-9m-7 0h7v7"/></svg>Trending games</h2></div>
       <div class="chartTabs tabs">${Object.entries({trending:'Trending',top:'Top sellers',played:'Most played',new:'New releases',soon:'Still cooking'}).map(([k,v])=>`<button data-tab="${k}">${v}</button>`).join('')}</div>
       <div class="charts"><div id="tabList"></div><aside class="desktopDetail detailPreview" id="tabPreview"></aside></div>
@@ -208,6 +210,7 @@ export async function render(root) {
     main.setAttribute('aria-label', g.title);
     main.style.backgroundImage = `url('${art}')`;
     main.innerHTML = '';
+    loadingArt(main, art);
     if (g.media.trailer && !reduceMotion) {
       const v = document.createElement('video');
       Object.assign(v, { poster: art, muted, autoplay: true, playsInline: true, preload: 'auto', className: 'feat-video' });

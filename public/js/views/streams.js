@@ -156,7 +156,7 @@ export {mountReplays};
 
 function replayPage(root,id){
   let closed=false,version=0;
-  root.innerHTML='<div class="page livePage">Loading replay…</div>';
+  root.innerHTML='<div class="page livePage"><div role="status" aria-label="Loading replay" class="skeleton-hero"></div></div>';
   service.replays().then(rows=>{
     if(closed)return;
     const r=rows.find(item=>item.id===id);
@@ -196,7 +196,7 @@ function replayPage(root,id){
 
 export const live = {
   render(root) {
-    root.innerHTML = `<div class="page livePage"><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"></div><div id="past"></div></div>`;
+    root.innerHTML = `<div class="page livePage"><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"><div class="loading-row" role="status" aria-label="Loading streams"></div></div><div id="past"></div></div>`;
     const list = root.querySelector('#rooms'),
       filter = root.querySelector('select');
     let rooms = [],
@@ -265,6 +265,7 @@ export const watch = {
     if(id.startsWith('replay-'))return replayPage(root,id.slice(7));
     const box = document.createElement('div');
     box.className = 'airRoom';
+    box.innerHTML='<div class="loading-row" role="status" aria-label="Loading stream"></div>';
     root.append(box);
     let closed = false,
       stop;
@@ -339,13 +340,31 @@ export const broadcast = {
         '<section class="page livePage"><h1>Start vibe streaming</h1><p>Complete your creator setup before broadcasting.</p><a class="btn btn-play" href="/publish" data-link>Creator setup</a></section>';
       return;
     }
-    root.innerHTML = `<section class="page livePage"><h1>Start vibe streaming</h1><p>Choose a window to share. Hide private details before you start. Viewers will see a short delay.</p><form class="airForm">
+    root.innerHTML = `<section class="page livePage"><h1>Start vibe streaming</h1>
+ <div class="sourceModes" role="group" aria-label="Broadcast source">
+ <button data-source="browser">Share screen</button>
+ <button data-source="encoder">OBS / Streaming software</button></div>
+ <p id="sourceHelp"></p><form class="airForm">
  <input name="title" aria-label="Stream title" required maxlength="100" placeholder="What are you building?">
  <select name="category" aria-label="Category">${options}</select>
  <select name="game" aria-label="Game"><option value="">No linked game</option></select>
  <label><input name="mic" type="checkbox"> Include microphone</label>
  <label><input name="save" type="checkbox"> Publish a replay for up to 7 days (first 256 MB, subject to available space)</label>
- <button class="btn btn-play">Share screen and start</button></form><button hidden id="stopAir" class="btn">End stream</button><p role="status"></p><video muted playsinline autoplay></video><div class="chatLog"></div></section>`;
+ <button class="btn btn-play">Share screen and start</button></form>
+ <div class="encoderSetup airForm" hidden>
+   <h2></h2>
+   <div class="keyFields">
+     <p>In OBS, open Settings → Stream and choose Custom. Paste these values, then select Start Streaming.</p>
+     <label for="encoderURL">Server URL</label>
+     <div><input id="encoderURL" readonly><button class="btn" data-copy="encoderURL">Copy</button></div>
+     <label for="encoderKey">Stream key</label>
+     <div><input id="encoderKey" type="password" readonly autocomplete="off"><button id="reveal" class="btn">Show</button><button class="btn" data-copy="encoderKey">Copy</button></div>
+     <small>Keep this one-time key private. It expires in 10 minutes if unused.</small>
+     <p>H.264 video · AAC audio · 2-second keyframes · 2,500 kbps</p>
+   </div>
+   <p role="note">Stop streaming in your encoder when you’re done. You can close this page while broadcasting.</p>
+ </div>
+ <p role="status"></p><button hidden id="stopAir" class="btn">End stream</button><video muted playsinline autoplay></video><div class="chatLog"></div></section>`;
     const form = root.querySelector('form'),
       status = root.querySelector('[role=status]'),
       video = root.querySelector('video'),
@@ -353,6 +372,7 @@ export const broadcast = {
     serviceDisabled(false);
     function serviceDisabled(active) {
       form.querySelector('button').disabled = active;
+      root.querySelectorAll('[data-source]').forEach(b=>b.disabled=active);
       form.elements.save.disabled = active;
       end.hidden = !active;
     }
@@ -370,6 +390,91 @@ export const broadcast = {
       rec,
       closed = false,
       run = 0;
+    const modes=root.querySelectorAll('[data-source]');
+    const intro=root.querySelector('#sourceHelp'), submit=form.querySelector('button');
+    const setup=root.querySelector('.encoderSetup');
+    let external=false, encoderRoom=null, refresh, configured=false, revision=0;
+    function selectMode(encoder){
+      external=encoder;
+      modes.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.source==='encoder')===encoder)));
+      form.elements.mic.parentElement.hidden=external;
+      video.hidden=external;
+      submit.textContent=external?'Get stream key':'Share screen and start';
+      submit.disabled=external&&!configured;
+      intro.textContent=!external?'Choose a window to share. Hide private details before you start. Viewers will see a short delay.':
+        configured?'Set your stream details, then connect OBS or any encoder that supports custom RTMP.':'The encoder server is not configured on this site yet.';
+    }
+    for(const b of modes)b.onclick=()=>selectMode(b.dataset.source==='encoder');
+    function showEncoder(room){
+      if(closed)return;
+      encoderRoom=room;
+      serviceDisabled(true);
+      form.hidden=true;
+      setup.hidden=false;
+      const waiting=!!room.key;
+      setup.querySelector('.keyFields').hidden=!waiting;
+      setup.querySelector('#encoderURL').value=room.server;
+      setup.querySelector('#encoderKey').value=room.key||'';
+      setup.querySelector('h2').textContent=room.title;
+      end.textContent=waiting?'Cancel and revoke key':'End stream';
+      status.textContent=waiting?'Waiting for encoder · Connect by '+new Date(room.expires).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):
+        room.live?'● Live · ':'Receiving video…';
+      if(room.live){
+        const link=document.createElement('a');
+        link.href='/watch/'+room.id;
+        link.target='_blank';
+        link.rel='noopener';
+        link.textContent='Open channel ↗';
+        status.append(link);
+      }
+      clearTimeout(refresh);
+      refresh=setTimeout(syncEncoder,3000);
+    }
+    function resetEncoder(){
+      revision++;
+      clearTimeout(refresh);
+      encoderRoom=null;
+      setup.hidden=true;
+      form.hidden=false;
+      setup.querySelector('#encoderKey').value='';
+      setup.querySelector('#encoderKey').type='password';
+      setup.querySelector('#reveal').textContent='Show';
+      end.textContent='End stream';
+      status.textContent='Stream closed. Generate a new key to reconnect.';
+      serviceDisabled(false);
+      selectMode(true);
+    }
+    async function syncEncoder(){
+      const requested=revision;
+      try{
+        const state=await service.encoder();
+        if(closed||id||stream||requested!==revision)return;
+        configured=state.configured;
+        if(state.room){
+          selectMode(true);
+          showEncoder(state.room);
+        }else if(encoderRoom)resetEncoder();
+        else if(external)selectMode(true);
+      }catch{
+        if(encoderRoom&&!closed)refresh=setTimeout(syncEncoder,5000);
+      }
+    }
+    setup.querySelector('#reveal').onclick=e=>{
+      const key=setup.querySelector('#encoderKey');
+      key.type=key.type==='password'?'text':'password';
+      e.currentTarget.textContent=key.type==='password'?'Show':'Hide';
+    };
+    for(const b of setup.querySelectorAll('[data-copy]'))b.onclick=async()=>{
+      const input=setup.querySelector('#'+b.dataset.copy);
+      try{
+        await navigator.clipboard.writeText(input.value);
+        b.textContent='Copied';
+        setTimeout(()=>b.textContent='Copy',1500);
+      }catch{input.select();toast('Press Ctrl+C or ⌘C to copy')}
+    };
+    selectMode(false);
+    syncEncoder();
+
     function stop(message = 'Stream ended') {
       run++;
       clearTimeout(timer);
@@ -388,6 +493,11 @@ export const broadcast = {
       serviceDisabled(true);
       const active = () => n === run && !closed;
       try {
+        if(external){
+          const room=await service.start({...Object.fromEntries(new FormData(form)),encoder:true,save});
+          if(active())showEncoder(room);
+          return;
+        }
         if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder)
           throw Error(
             'Screen sharing needs a supported desktop browser on HTTPS or localhost.',
@@ -490,11 +600,18 @@ export const broadcast = {
         if (active()) stop(err.message);
       }
     };
-    end.onclick = () => stop();
-    const leave = () => stop();
+    end.onclick = async () => {
+      if(!encoderRoom)return stop();
+      end.disabled=true;
+      try{await service.stop(encoderRoom.id);resetEncoder()}
+      catch(e){toast(esc(e.message))}
+      finally{end.disabled=false}
+    };
+    const leave = () => {if(!encoderRoom)stop()};
     window.addEventListener('pagehide', leave);
     return () => {
       closed = true;
+      clearTimeout(refresh);
       window.removeEventListener('pagehide', leave);
       stop();
     };

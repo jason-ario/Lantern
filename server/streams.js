@@ -59,13 +59,18 @@ function restore(){
 }
 
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
+function matches(value,expected){
+  if(typeof value!=='string')return false;
+  const a=Buffer.from(value), b=Buffer.from(expected);
+  return a.length===b.length&&timingSafeEqual(a,b);
+}
 const rooms = new Map();
 restore();
 setInterval(prune,3600000).unref();
 const expire = () => {
   for (const [id, r] of rooms)
-    if (r.updated < Date.now() - 25000) rooms.delete(id);
+    if (r.updated < Date.now() - (r.key ? 600000 : 25000)) rooms.delete(id);
 };
 setInterval(expire, 5000).unref();
 export function configureStreams({
@@ -126,6 +131,43 @@ export function configureStreams({
         })),
     publicRoute,
   );
+  // Encoder credentials never appear in directory entries, public URLs or replays.
+  const gateway = process.env.VIBE_INGEST_SECRET;
+  const server = process.env.VIBE_INGEST_URL;
+  const configured = gateway?.length >= 32 && /^rtmps?:\/\//.test(server || '');
+  function presenter(r) {
+    return {
+      id:r.id, server, title:r.title, live:r.seq>0, saving:r.save,
+      key:r.key ? r.id+'?token='+r.key : null,
+      expires:r.key ? r.updated+600000 : null
+    };
+  }
+  route('GET','/api/encoder',({user,session})=>{
+    requireCreator(user,session);
+    expire();
+    const r=[...rooms.values()].find(r=>r.encoder&&r.owner===user.id);
+    return {configured:!!configured,room:r?presenter(r):null};
+  });
+  route('PUT','/api/streams/:id/encoder',({params,body,req})=>{
+    if(!configured||!matches(req.headers.authorization,'Bearer '+gateway))fail(403,'Invalid gateway');
+    const r=find(params.id);
+    if(!r.encoder||!userById(r.owner))fail(403,'Encoder unavailable');
+    if(body?.action==='connect'){
+      if(!r.key||!matches(body.key,r.key)||Date.now()-r.updated>=600000)fail(403,'Invalid stream key');
+      delete r.key;
+      r.grant=randomBytes(32).toString('hex');
+      r.updated=Date.now();
+      return {grant:r.grant};
+    }
+    if(!r.grant||!matches(body?.grant,r.grant))fail(403,'Invalid connection');
+    if(body.action==='end'){
+      rooms.delete(r.id);
+      return {ok:true};
+    }
+    limit('encoder:'+r.id,45,60000);
+    return append(r,body);
+  },publicRoute);
+
   route('POST', '/api/streams', ({ user, session, body }) => {
     requireCreator(user, session);
     limit('start:' + user.id, 10, 60000);
@@ -141,6 +183,8 @@ export function configureStreams({
       if (r.owner === user.id)
         fail(409, 'Your other stream is still active. End it first.');
     if (rooms.size >= 12) fail(503, 'All broadcast slots are in use');
+    const encoder=body.encoder===true;
+    if(encoder&&!configured)fail(503,'No encoder server configured');
     const id = randomUUID();
     rooms.set(id, {
       id,
@@ -149,13 +193,15 @@ export function configureStreams({
       category: String(body.category || 'Game development').slice(0, 40),
       name: user.displayName,
       owner: user.id,
+      encoder,
+      key:encoder?randomBytes(32).toString('hex'):null,
       save: body.save==='on'||body.save===true,
       updated: Date.now(),
       seq: 0,
       segments: [],
       chat: [],
     });
-    return { id };
+    return encoder?presenter(rooms.get(id)):{id};
   });
   route('PUT', '/api/streams/:id/follow', ({ params, user, body }) => {
     const room = find(params.id);
@@ -172,7 +218,11 @@ export function configureStreams({
     const r = find(params.id);
     if (r.owner !== user.id) fail(403, 'Only the broadcaster can upload');
     requireCreator(user, session);
+    if(r.encoder)fail(409,'Use your streaming software');
     limit('upload:' + user.id, 40, 60000);
+    return append(r,body);
+  });
+  function append(r,body){
     if (
       !['video/webm', 'video/mp4'].includes(body?.type) ||
       typeof body.data !== 'string' ||
@@ -186,7 +236,7 @@ export function configureStreams({
     r.updated = Date.now();
     savePart(r,r.segments.at(-1));
     return { seq: r.seq, saving:r.save };
-  });
+  }
   route(
     'GET',
     '/api/streams/:id',

@@ -1,3 +1,4 @@
+import { watchMedia } from './loading.js';
 import {live,watch,broadcast,creators} from './views/streams.js';
 // Platform shell: boot, navigation, routing.
 import { boot, state, onChange, applyUserState } from './state.js';
@@ -72,6 +73,7 @@ function renderGate(mod, m, query) {
 }
 
 const view = document.getElementById('view');
+watchMedia(view);
 let cleanup = null;
 let renderSeq = 0;
 let lastNonPlay = '/store';
