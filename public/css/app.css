@@ -1362,3 +1362,53 @@ body.in-game .site-footer { display: none; }
 .ad-label { display: none; margin-bottom: 6px; color: var(--text-3); font: 500 11px/1 var(--ui); }
 .ad-slot:has(ins[data-ad-status="filled"]) { margin: 0 0 38px; }
 .ad-slot:has(ins[data-ad-status="filled"]) .ad-label { display: block; }
+
+/* Vibe Games */
+:root{--bg:#101013;--bg-2:#141417;--panel:#19191f;--panel-2:#202027;--panel-3:#2c3032;--line:#303037;--line-2:#45454c;--text:#fcfcff;--text-2:#c1c1cb;--text-3:#999aa8;--hot:#bafa56;--hot-2:#d3ff93;--hot-ink:#121512;--play:#bafa56;--play-2:#ceff82;--play-ink:#121512;--violet:#c8acf9;--grad-brand:linear-gradient(90deg,#bafa56,#bafa56);--grad-hot:var(--grad-brand);--grad-play:var(--grad-brand);--glow-hot:none;--glow-play:none;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--display:var(--ui);--nav-h:72px}
+body,.store,.page{background-image:none}
+.topnav{background:#141417f5;gap:20px;border-image:none;border-color:var(--line)}
+.topnav .brand-word{font:900 24px var(--ui);letter-spacing:-1.3px}
+.topnav .primary a,.nav-publish{font:600 14px var(--ui);text-transform:none;letter-spacing:0;padding:0 9px;white-space:nowrap}
+.primary a.active,.nav-publish.active{text-shadow:none}
+.topnav .onair{white-space:nowrap;letter-spacing:0;text-transform:none;border-radius:10px}
+.store-bar,.mobile-tabs{background:#141417f5}
+.vg-intro{margin:22px 0 28px;font-size:16px;font-weight:bold}
+.vg-intro a,.livePage a:not(.btn),.airRoom p+a,#feed p>a,.liveStatus,.chatLog b{color:var(--play)}
+.vg-intro a{margin-left:12px;font-size:14px}
+.store .sec-h h2,.livePage .sec-h h2{font:800 clamp(22px,2vw,30px)/1.2 var(--ui);letter-spacing:-.04em;text-transform:none}
+.airhero{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);background:var(--panel-2);align-items:center;overflow:hidden;border-radius:18px;margin:16px 0 32px}
+.airhero>video,.airhero>img,.airRoom video,.airForm~video{display:block;width:100%;aspect-ratio:16/9;background:black;object-fit:contain}
+.airhero>img{object-fit:cover}
+.airhero>div{padding:clamp(18px,2.3vw,38px)}
+.airhero h1,.livePage h1{font:850 clamp(30px,3vw,52px)/1.08 var(--ui);letter-spacing:-.05em;margin:15px 0;overflow-wrap:anywhere}
+.airhero p,.livePage p,#feed>p{font-size:16px;line-height:1.55;color:var(--text-2);margin:10px 0 20px}
+.liveStatus{font-weight:bold;letter-spacing:.08em}
+.airRoom{display:grid;grid-template-columns:195px minmax(0,1fr) 270px;gap:18px;padding:20px;overflow-wrap:anywhere}
+.airRoom video{margin-bottom:16px}
+.airRoom select{width:100%}
+.airChat,.airForm{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;display:flex;flex-direction:column;gap:12px}
+.airChat form,.airActions{display:flex;gap:9px;flex-wrap:wrap}
+.airChat input{min-width:0;flex:1}
+.chatLog{max-height:55vh;overflow:auto;flex:1;overflow-wrap:anywhere}
+.chatLog p{margin:6px 0}
+.livePage{padding-block:30px}
+.livePage .sec-h{margin:30px 0 15px}
+.streamGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px;margin-block:20px}
+.streamCard{display:block;max-width:410px;overflow-wrap:anywhere}
+.streamCard>div{position:relative;background:linear-gradient(125deg,#3c392f,#443568);border-radius:10px;aspect-ratio:16/9;overflow:hidden;margin:12px 0}
+.streamCard img{width:100%;height:100%;object-fit:cover}
+.streamCard strong{position:absolute;top:10px;left:10px;background:#d03150;border-radius:5px;padding:3px 8px;color:white;font-size:11px}
+.streamCard b{font-size:17px;display:block}
+.streamCard small{font-size:14px;color:var(--text-2)}
+.airForm,.airForm~video{max-width:760px}
+#stopAir[hidden]{display:none}
+@media(max-width:1170px){.topnav{gap:8px;padding:0 12px}.topnav .primary a,.nav-publish{padding:0 5px;font-size:13px}.topnav .brand-word{font-size:19px}.airRoom{grid-template-columns:160px minmax(0,1fr)}.airChat{grid-column:2}.topnav .primary{overflow:auto}}
+@media(max-width:900px){.mobile-tabs{grid-template-columns:repeat(7,1fr);align-items:center}.mobile-tabs a{font-size:9px;letter-spacing:0}.airhero,.airRoom{grid-template-columns:100%}.airRoom>div:first-child{order:3}.airChat{grid-column:1}.airhero h1{font-size:29px}.topnav .onair{font-size:12px;padding:8px}.vg-intro a{display:block;margin:8px 0}}
+@media(max-width:560px){.topnav .onair{display:none}.mobile-tabs{overflow-x:auto;grid-template-columns:repeat(7,minmax(60px,1fr))}.topnav .brand-word{font-size:16px}}
+.paths{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:30px 0}
+.paths a{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column}
+.paths a:hover{border-color:var(--play)}
+.paths h3{margin:0;color:white;font:700 22px var(--ui)}
+.paths p{color:var(--text-2);margin:12px 0 18px;font-size:15px}
+.paths b{color:var(--play);margin-top:auto}
+@media(max-width:720px){.paths{grid-template-columns:1fr}}

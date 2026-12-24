@@ -1,3 +1,4 @@
+import { configureStreams } from './streams.js';
 // PLATFORM SERVICES (REST API)
 // Handlers are grouped by the service they'd become in production:
 // identity, catalog, commerce, library/entitlements, runtime sessions,
@@ -178,10 +179,10 @@ function requireListed(g) {
 
 // Review score. Real reviews always count. Sample games start from their fictional
 // aggregate (catalog rating) and real reviews are added on top of it.
-function ratingFor(g) {
-  const real = db.filter('reviews', (r) => r.gameId === g.id && !r.demo);
+function ratingFor(g, edition='full') {
+  const real = db.filter('reviews', (r) => r.gameId === g.id && (r.edition??'full')===edition && !r.demo);
   const up = real.filter((r) => r.up).length;
-  if (isSample(g) && g.rating) {
+  if (edition==='full' && isSample(g) && g.rating) {
     const count = g.rating.count + real.length;
     return { pct: Math.round((g.rating.pct * g.rating.count + up * 100) / count), count };
   }
@@ -248,6 +249,11 @@ const route = (method, pattern, handler, opts = {}) => routes.push({ method, re:
 // Routes a signed-out visitor may call (user is null inside them). Everything else answers 401.
 const PUBLIC = { public: true };
 
+configureStreams({route,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,
+  listed(id){const g=db.get('games',id);return storeListed(g)?g:null},
+  userById:id=>db.get('users',id),
+  setFollows:(user,ids)=>db.update(user,{followedCreators:ids})
+});
 route('GET', '/api/state', ({ user, session }) => userState(user, session), PUBLIC);
 
 route('GET', '/api/catalog', ({ user }) => {
@@ -994,10 +1000,11 @@ route('POST', '/api/games/:id/versions', async ({ user, session, params, body, c
 // One review per player per game (editing replaces it). Sample games also carry
 // fictional written reviews (demo: true), shown only while sample content is visible.
 const REVIEW_MAX = 4000;
-function reviewEligibility(user, g) {
+function reviewEligibility(user, g, edition) {
   if (!user) return { ok: false, reason: 'account' };
   const own = db.find('ownerships', (o) => o.userId === user.id && o.gameId === g.id);
   if (own?.source === 'developer' || g.publishedBy === user.id) return { ok: false, reason: 'developer' };
+  if(edition==='demo')return g.demo && db.find('playSessions',s=>s.gameId===g.id && s.userId===user.id && s.mode==='demo')?{ok:true,reason:null}:{ok:false,reason:'not_played'};
   if (!own) return { ok: false, reason: 'not_owned' };
   return { ok: true, reason: null };
 }
@@ -1012,35 +1019,41 @@ function publicReview(r, viewer) {
 }
 route('GET', '/api/games/:id/reviews', ({ user, params, url }) => {
   const g = requireGame(params.id);
+  const edition=url.searchParams.get('edition')==='demo'?'demo':'full';
+  const matches=r=>r.gameId===g.id && (r.edition??'full')===edition;
   const filter = url.searchParams.get('filter'); // 'up' | 'down' | null
-  const rows = db.filter('reviews', (r) => r.gameId === g.id && (!r.demo || demoVisible()) && (filter === 'up' ? r.up : filter === 'down' ? !r.up : true))
+  const rows = db.filter('reviews', (r) => matches(r) && (!r.demo || demoVisible()) && (filter === 'up' ? r.up : filter === 'down' ? !r.up : true))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const mine = user ? db.find('reviews', (r) => r.gameId === g.id && r.userId === user.id) : null;
+  const mine = user ? db.find('reviews', (r) => matches(r) && r.userId === user.id) : null;
   return {
-    rating: ratingFor(g), total: rows.length,
+    rating: ratingFor(g,edition), total: rows.length,
     reviews: rows.slice(0, 50).map((r) => publicReview(r, user)),
     mine: mine ? publicReview(mine, user) : null,
-    eligibility: reviewEligibility(user, g),
+    eligibility: reviewEligibility(user, g,edition),
   };
 }, PUBLIC);
-route('PUT', '/api/games/:id/review', ({ user, params, body }) => {
+route('PUT', '/api/games/:id/review', ({ user, params, body,url }) => {
   const g = requireGame(params.id);
-  const el = reviewEligibility(user, g);
-  if (!el.ok) fail(403, { account: 'Create an account to write reviews', not_owned: 'Only players who own this game can review it', developer: 'You can’t review your own game' }[el.reason]);
+  const edition=url.searchParams.get('edition')==='demo'?'demo':'full';
+  const matches=r=>r.gameId===g.id && (r.edition??'full')===edition;
+  const el = reviewEligibility(user, g,edition);
+  if (!el.ok) fail(403, { account: 'Create an account to write reviews', not_played:'Play the demo before reviewing it', not_owned: 'Only players who own this game can review it', developer: 'You can’t review your own game' }[el.reason]);
   if (typeof body?.up !== 'boolean') fail(400, 'Pick thumbs up or thumbs down');
   const text = String(body.text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
   if (text.length > REVIEW_MAX) fail(400, `Reviews can be up to ${REVIEW_MAX} characters`);
   limit(`review:${user.id}`, 20, 10 * 60e3);
-  const existing = db.find('reviews', (r) => r.gameId === g.id && r.userId === user.id);
+  const existing = db.find('reviews', (r) => matches(r) && r.userId === user.id);
   const row = existing
     ? db.update(existing, { up: body.up, text, updatedAt: db.now() })
-    : db.insert('reviews', { id: db.id('rev'), gameId: g.id, userId: user.id, up: body.up, text, demo: false, createdAt: db.now(), updatedAt: null });
-  return { review: publicReview(row, user), rating: ratingFor(g) };
+    : db.insert('reviews', { id: db.id('rev'), gameId: g.id, userId: user.id, up: body.up, text, edition, demo: false, createdAt: db.now(), updatedAt: null });
+  return { review: publicReview(row, user), rating: ratingFor(g,edition) };
 });
-route('DELETE', '/api/games/:id/review', ({ user, params }) => {
+route('DELETE', '/api/games/:id/review', ({ user, params,url }) => {
   const g = requireGame(params.id);
-  db.remove('reviews', (r) => r.gameId === g.id && r.userId === user.id);
-  return { ok: true, rating: ratingFor(g) };
+  const edition=url.searchParams.get('edition')==='demo'?'demo':'full';
+  const matches=r=>r.gameId===g.id && (r.edition??'full')===edition;
+  db.remove('reviews', (r) => matches(r) && r.userId === user.id);
+  return { ok: true, rating: ratingFor(g,edition) };
 });
 // Moderation: admins can remove any review.
 route('DELETE', '/api/reviews/:id', ({ session, params }) => {

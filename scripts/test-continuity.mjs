@@ -1,0 +1,154 @@
+// Exercise a pre-upgrade checkout, then use the same ephemeral account store with the current app.
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+const dir = mkdtempSync(join(tmpdir(), 'vg-upgrade-')),
+  base = join(dir, 'original'),
+  port = '5388',
+  origin = 'http://127.0.0.1:' + port;
+mkdirSync(base);
+let server;
+async function start(cwd) {
+  server = spawn(process.execPath, ['server/index.js'], {
+    cwd,
+    env: {
+      PATH: process.env.PATH,
+      PORT: port,
+      DATA_DIR: join(dir, 'data'),
+      DEMO_CONTENT: 'everyone',
+      SAMPLE_PRICES: '1',
+    },
+    stdio: 'inherit',
+  });
+  for (let n = 0; n < 80; n++) {
+    await delay(100);
+    assert.equal(server.exitCode, null);
+    try {
+      if ((await fetch(origin + '/healthz')).ok) return;
+    } catch {}
+  }
+  throw Error('No local server');
+}
+async function stop() {
+  if (server?.exitCode === null && server.signalCode === null) {
+    const done = once(server, 'exit');
+    server.kill('SIGTERM');
+    await done;
+  }
+}
+function client() {
+  let cookie = '';
+  return async (method, path, body, status = 200) => {
+    const res = await fetch(origin + '/api/' + path, {
+      method,
+      headers: {
+        cookie,
+        'content-type': 'application/json',
+        'x-vibe-client': 'platform',
+      },
+      body: JSON.stringify(body),
+    });
+    if (res.headers.has('set-cookie'))
+      cookie = res.headers.get('set-cookie').split(';')[0];
+    const obj = await res.json();
+    assert.equal(res.status, status, path + ' ' + (obj?.error || ''));
+    return obj;
+  };
+}
+const api = client(),
+  other = client(),
+  g = 'games/voidrunner/',
+  credentials = {
+    email: 'demo@example.com',
+    password: 'test-local-123',
+    displayName: 'Tester',
+  };
+try {
+  const tar = join(dir, 'old.tar');
+  execFileSync('git', [
+    'archive',
+    '--output=' + tar,
+    process.argv[2] || 'db71321',
+    'server',
+    'public',
+    'catalog',
+    'packages',
+    'sdk',
+    'package.json',
+    'vendor',
+  ]);
+  execFileSync('tar', ['-xf', tar, '-C', base]);
+  await start(base);
+  await api('POST', 'auth/signup', credentials);
+  await api('POST', g + 'launch', { mode: 'demo' });
+  await api('POST', g + 'purchase', { paymentMethod: 'demo-wallet' });
+  await api('PUT', 'wishlist/kepler');
+  await api('PUT', g + 'saves/checkpoint', { value: { chapter: 4 } });
+  const a = (await api('GET', g + 'achievements'))[0].id;
+  await api('POST', g + 'achievements/' + a, {});
+  await api('PUT', g + 'review', { up: true, text: 'Original review' });
+  const before = await api('GET', 'state'),
+    build = await api('GET', g + 'build'),
+    pub = await api('GET', 'keys/packages');
+  assert.ok(before.owned.includes('voidrunner'));
+  assert.ok(before.wishlist.includes('kepler'));
+  await stop();
+  await start(process.cwd());
+  const after = await api('GET', 'state');
+  assert.equal(before.user.id, after.user.id);
+  assert.deepEqual(after.owned, before.owned);
+  assert.deepEqual(after.wishlist, before.wishlist);
+  assert.deepEqual((await api('GET', g + 'saves/checkpoint')).value, {
+    chapter: 4,
+  });
+  assert.ok(
+    (await api('GET', g + 'achievements')).find((r) => r.id === a).unlockedAt,
+  );
+  assert.deepEqual(await api('GET', 'keys/packages'), pub);
+  assert.deepEqual(await api('GET', g + 'build'), build);
+  console.log(
+    'PASS session, ownership, wishlist, save, unlock, signing key and build continuity',
+  );
+  await api('PUT', g + 'review?edition=demo', {
+    up: false,
+    text: 'Demo feedback',
+  });
+  assert.equal((await api('GET', g + 'reviews')).mine.text, 'Original review');
+  assert.equal(
+    (await api('GET', g + 'reviews?edition=demo')).mine.text,
+    'Demo feedback',
+  );
+  await api('DELETE', g + 'review?edition=demo');
+  assert.equal((await api('GET', g + 'reviews')).mine.text, 'Original review');
+  await other('POST', 'streams', { title: 'Example' }, 401);
+  await other('POST', 'auth/signup', {
+    ...credentials,
+    email: 'other@example.com',
+  });
+  await other('PUT', g + 'review?edition=demo', { up: true }, 403);
+  const { id } = await api('POST', 'streams', { title: 'Live build' });
+  await other(
+    'PUT',
+    'streams/' + id,
+    { type: 'video/webm', data: 'AAAA' },
+    403,
+  );
+  await api('PUT', 'streams/' + id, { type: 'video/webm', data: 'AAAA' });
+  assert.equal((await other('GET', 'streams'))[0].id, id);
+  await other('PUT', 'streams/' + id + '/follow', { enabled: true });
+  assert.equal((await other('GET', 'streams'))[0].following, true);
+  await other('POST', 'streams/' + id + '/chat', { text: 'hello' });
+  const result = await api('GET', 'streams/' + id);
+  assert.equal(result.chat[0].text, 'hello');
+  assert.equal(result.segment.seq, 1);
+  await api('DELETE', 'streams/' + id);
+  assert.equal((await other('GET', 'streams')).length, 0);
+  console.log('PASS review separation, authenticated relay and chat');
+} finally {
+  await stop();
+  rmSync(dir, { recursive: true, force: true });
+}

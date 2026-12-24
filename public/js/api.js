@@ -61,6 +61,15 @@ function uploadRaw(method, path, file, onProgress) {
 const enc = encodeURIComponent;
 
 export const api = {
+  streams:{
+    list:()=>request('GET','/api/streams'),
+    follow:(id,enabled)=>request('PUT','/api/streams/'+enc(id)+'/follow',{enabled}),
+    start:form=>request('POST','/api/streams',form),
+    send:(id,body)=>request('PUT','/api/streams/'+enc(id),body),
+    poll:(id,n)=>request('GET','/api/streams/'+enc(id)+'?after='+n),
+    stop:id=>request('DELETE','/api/streams/'+enc(id),undefined,{keepalive:true}),
+    chat:(id,text)=>request('POST','/api/streams/'+enc(id)+'/chat',{text}),
+  },
   state: () => request('GET', '/api/state'),
   catalog: () => request('GET', '/api/catalog'),
   game: (id) => request('GET', `/api/games/${enc(id)}`),
@@ -100,9 +109,9 @@ export const api = {
   },
   library: () => request('GET', '/api/library'),
   reviews: {
-    list: (id, filter) => request('GET', `/api/games/${enc(id)}/reviews${filter ? `?filter=${enc(filter)}` : ''}`),
-    save: (id, up, text) => request('PUT', `/api/games/${enc(id)}/review`, { up, text }),
-    remove: (id) => request('DELETE', `/api/games/${enc(id)}/review`),
+    list: (id,filter,edition='full')=>request('GET','/api/games/'+enc(id)+'/reviews?edition='+enc(edition)+'&filter='+enc(filter||'')),
+    save: (id,up,text,edition='full')=>request('PUT','/api/games/'+enc(id)+'/review?edition='+enc(edition),{up,text}),
+    remove:(id,edition='full')=>request('DELETE','/api/games/'+enc(id)+'/review?edition='+enc(edition)),
     moderate: (reviewId) => request('DELETE', `/api/reviews/${enc(reviewId)}`),
   },
   profile: () => request('GET', '/api/profile'),

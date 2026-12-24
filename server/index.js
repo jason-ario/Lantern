@@ -210,7 +210,7 @@ const server = http.createServer(async (req, res) => {
       }
       // Trailer uploads stream the raw video to disk in the handler (see api.js).
       const rawUpload = req.method === 'PUT' && /^\/api\/creator\/games\/[^/]+\/trailer$/.test(p);
-      const body = ['POST', 'PUT', 'PATCH'].includes(req.method) && !rawUpload ? await readBody(req, 80e6) : null;
+      const body = ['POST', 'PUT', 'PATCH'].includes(req.method) && !rawUpload ? await readBody(req, p.startsWith('/api/streams') ? (req.method==='PUT'? 1600000:4096) : 80e6) : null;
       const result = await handleApi(req, res, url, body, ctx);
       const json = JSON.stringify(result ?? null);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -299,7 +299,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.VIBE_BIND || undefined, () => {
   console.log(`Vibe-Games running at http://localhost:${PORT}`);
   console.log(`  payments: ${stripeEnabled() ? 'Stripe' : 'demo wallet'} · Google sign-in: ${googleEnabled() ? 'on' : 'off'} · games origin: ${GAMES_ORIGIN || 'same as platform'}`);
   console.log(`  ads: ${ADSENSE_SLOT ? 'AdSense on store, search and game pages' : ADSENSE_CLIENT ? 'AdSense site verification only (set ADSENSE_SLOT to show ads)' : 'off'}`);

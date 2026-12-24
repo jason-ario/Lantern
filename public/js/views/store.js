@@ -1,3 +1,4 @@
+import {mountFeed} from './streams.js';
 import { state, released, shelf, byDiscovery } from '../state.js';
 import { esc, logo, capsule, cover, price, priceTag, ratingLabel, tagChips, date, icons, rankBadges, compact, vibeTime, genreTags, bytes, $, $$ } from '../ui.js';
 import { TOOL_BY_ID } from '../vibe.js';
@@ -57,6 +58,7 @@ function preview(g) {
   return `<div class="pv-title">${esc(g.title)}</div>
     <div class="pv-meta"><span class="${r.cls}">${r.label}</span>${g.rating ? ` <span class="muted">(${g.rating.count.toLocaleString()})</span>` : ''}</div>
     <div class="pv-tags">${g.tags.slice(0, 4).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+    ${g.media.trailer?`<video muted playsinline autoplay controls preload="metadata" src="${esc(g.media.trailer)}" style="width:100%"></video>`:''}
     ${g.media.screenshots.slice(0, 4).map((s) => `<div class="pv-shot" style="background-image:url('${esc(s)}')"></div>`).join('')}`;
 }
 
@@ -64,11 +66,11 @@ export async function render(root) {
   // Shelves are algorithmic (see server/ranking.js), except Featured: only games an admin chose, hidden when there are none.
   const feat = shelf('featured');
   const fresh = shelf('new');
-  const demos = released().filter((g) => g.demo && g.rank?.status !== 'needs_fix' && g.rank?.status !== 'listed').sort(byDiscovery).slice(0, 6);
   const trending = shelf('trending');
   const gems = shelf('gems');
   const free = shelf('free');
   const tabs = {
+    trending: trending.length ? trending : fresh,
     top: shelf('top').slice(0, 8),
     played: shelf('played').slice(0, 8),
     new: fresh.slice(0, 8),
@@ -78,7 +80,6 @@ export async function render(root) {
   const topTags = state.tags.slice(0, 8);
   const tools = state.tools.filter((t) => TOOL_BY_ID.has(t.id) && t.id !== 'other').slice(0, 8);
   const quickest = released().filter((g) => g.vibe?.hours).sort((a, b) => a.vibe.hours - b.vibe.hours)[0];
-  const heroGame = feat[0] ?? [...released()].sort(byDiscovery)[0];
 
   // Launch state: no games on the shelves yet (e.g. sample content hidden, nothing published).
   if (!released().length) {
@@ -113,29 +114,10 @@ export async function render(root) {
 
   root.innerHTML = `${storeBar('home')}
   <div class="page store">
-    <section class="vg-hero">
-      <div>
-        <span class="vg-hero-kicker"><i></i>${released().length} vibe-coded ${released().length === 1 ? "game" : "games"} · play ${released().length === 1 ? "it" : "any of them"} in one click</span>
-        <h1>Prompted into existence.<br><em>Playable in one&nbsp;click.</em></h1>
-        <p>Vibe-Games is the home of games built with AI, free and paid. Every game here was made by a human with a vision and a coding assistant with no sleep schedule. No installs, no launchers: hit play and you're in.</p>
-        <div class="vg-cta">
-          <a class="btn btn-buy btn-lg" href="/search?demo=1" data-link>${icons.play} Play something now</a>
-          <a class="btn btn-ghost btn-lg" href="/developers" data-link>Ship your vibe-coded game</a>
-        </div>
-      </div>
-      ${heroGame ? `<div class="vg-term" aria-hidden="true">
-        <div class="vg-term-h"><span></span><span></span><span></span><small>~/games/${esc(heroGame.id)}</small></div>
-        <div class="vg-term-b">
-          <div class="ln"><span class="pr">&gt;</span> ${esc(heroGame.vibe?.prompt ?? heroGame.shortDescription)}</div>
-          <div class="ln dim">  …${heroGame.vibe?.hours ? ` ${esc(vibeTime(heroGame))} of vibing later` : ''}</div>
-          <div class="ln ok">✓ ${esc(heroGame.title)} is live · ${heroGame.version ? bytes(heroGame.version.sizeBytes) : 'instant play'}</div>
-          <div class="ln"><span class="pr">&gt;</span> <a href="/play/${esc(heroGame.id)}${state.owned.has(heroGame.id) ? '' : '?demo=1'}" data-link>play ${esc(heroGame.id)}</a><span class="caret"></span></div>
-        </div>
-      </div>` : ''}
-    </section>
-
+    <div class="vg-intro">Watch games take shape. Play them here. <a href="/creators" data-link>Make, promote and sell your own game →</a></div>
+    <div id="feed"></div>
     ${feat.length ? `<section class="block">
-      <div class="sec-h"><h2>Featured vibes</h2><span class="sec-note">Hand-picked by Vibe-Games</span></div>
+      <div class="sec-h"><h2>Featured Games</h2><span class="sec-note">Hand-picked by Vibe Games</span></div>
       <div class="feat" id="feat">
         <a class="feat-main" id="featMain" href="#" data-link></a>
         <button class="feat-sound" id="featSound" type="button" hidden></button>
@@ -150,40 +132,12 @@ export async function render(root) {
       <div class="capsule-grid new-grid">${fresh.slice(0, 4).map((g) => capsule(g)).join('')}</div>
     </section>` : ''}
 
-    <section class="block instant">
-      <div class="sec-h"><h2><span class="bolt">${icons.bolt}</span> Zero installs. Just vibes.</h2><span class="sec-note">Free demos that start in about a second</span><a href="/search?demo=1" data-link>See all</a></div>
-      <div class="instant-grid">
-        ${demos.map((g) => `<div class="instant-card">
-          <a class="ic-art" href="/app/${esc(g.id)}" data-link style="background-image:url('${esc(g.media.hero)}')">${logo(g, 'md')}</a>
-          <div class="ic-body">
-            <div><div class="ic-title">${esc(g.title)}</div><div class="ic-sub">${esc(g.blurb ?? '')} · ${g.demo.minutes}-min demo · ${g.version ? bytes(g.version.sizeBytes) : ''}</div>${g.tags?.length ? `<div class="ic-tags">${genreTags(g.tags, 2)}</div>` : ''}</div>
-            <div class="ic-actions">
-              ${state.owned.has(g.id)
-                ? `<a class="btn btn-play" href="/play/${esc(g.id)}" data-link>${icons.play} Play</a>`
-                : `<a class="btn btn-demo" href="/play/${esc(g.id)}?demo=1" data-link>${icons.play} Try now</a><a class="btn btn-ghost" href="/app/${esc(g.id)}" data-link>${price(g.priceCents)}</a>`}
-            </div>
-          </div>
-        </div>`).join('')}
-      </div>
+    <section class="paths">
+      <a href="/search?demo=1" data-link><h3>Gamers</h3><p>Play demos and review the builds you try.</p><b>Find a demo →</b></a>
+      <a href="/broadcast" data-link><h3>Streamers</h3><p>Build live and bring viewers into your next playtest.</p><b>Start vibe streaming →</b></a>
+      <a href="/publish" data-link><h3>Game developers</h3><p>Share your trailer, build a wishlist and sell your game.</p><b>Publish a game →</b></a>
     </section>
-
-    <section class="block">
-      <div class="sec-h"><h2>Trending</h2><div class="row-arrows"><button data-scroll="-1" aria-label="Scroll left">‹</button><button data-scroll="1" aria-label="Scroll right">›</button></div></div>
-      <div class="cover-row" id="trending">${trending.map((g) => cover(g, { sub: `<span>${esc(g.title)}</span>${priceTag(g, { compact: true })}` })).join('')}</div>
-    </section>
-
     ${adSlot()}
-
-    <section class="block">
-      <div class="tabs" role="tablist">
-        ${tabs.top.length ? '<button data-tab="top">Top sellers</button>' : ''}<button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
-      </div>
-      <div class="tabbed">
-        <div class="tab-list" id="tabList"></div>
-        <aside class="tab-preview" id="tabPreview"></aside>
-      </div>
-    </section>
-
     ${gems.length ? `<section class="block">
       <div class="sec-h"><h2>Hidden gems</h2><span class="sec-note">The people who find these can't stop playing. Not many have found them yet</span></div>
       <div class="capsule-grid">${gems.slice(0, 4).map((g) => capsule(g)).join('')}</div>
@@ -199,6 +153,10 @@ export async function render(root) {
       <div class="capsule-grid">${rec.games.map((g) => capsule(g)).join('')}</div>
     </section>` : ''}
 
+    ${tools.length ? `<section class="block">
+      <div class="sec-h"><h2>For the curious: what built it</h2><span class="sec-note">Every game lists the AI tools behind it${quickest ? `. Fastest build: <a href="/app/${esc(quickest.id)}" data-link>${esc(quickest.title)}</a>, in ${esc(vibeTime(quickest))}` : ''}</span></div>
+      <div class="tool-tiles">${tools.map((t) => { const tool = TOOL_BY_ID.get(t.id); return `<a class="tool-tile" href="/search?tool=${encodeURIComponent(t.id)}" data-link style="--c:${tool.color}"><i></i><b>${esc(tool.name)}</b><small>${t.count} ${t.count === 1 ? 'game' : 'games'}</small></a>`; }).join('')}</div>
+    </section>` : ''}
     <section class="block">
       <div class="sec-h"><h2>Browse by genre</h2></div>
       <div class="tag-tiles">${topTags.map((t) => {
@@ -207,13 +165,21 @@ export async function render(root) {
       }).join('')}</div>
     </section>
 
-    ${tools.length ? `<section class="block">
-      <div class="sec-h"><h2>For the curious: what built it</h2><span class="sec-note">Every game lists the AI tools behind it${quickest ? `. Fastest build: <a href="/app/${esc(quickest.id)}" data-link>${esc(quickest.title)}</a>, in ${esc(vibeTime(quickest))}` : ''}</span></div>
-      <div class="tool-tiles">${tools.map((t) => { const tool = TOOL_BY_ID.get(t.id); return `<a class="tool-tile" href="/search?tool=${encodeURIComponent(t.id)}" data-link style="--c:${tool.color}"><i></i><b>${esc(tool.name)}</b><small>${t.count} ${t.count === 1 ? 'game' : 'games'}</small></a>`; }).join('')}</div>
-    </section>` : ''}
+    <section class="block">
+      <div class="sec-h"><h2>Trending games</h2></div>
+      <div class="tabs" role="tablist"><button data-tab="trending">Trending</button>
+        ${tabs.top.length ? '<button data-tab="top">Top sellers</button>' : ''}<button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
+      </div>
+      <div class="tabbed">
+        <div class="tab-list" id="tabList"></div>
+        <aside class="tab-preview" id="tabPreview"></aside>
+      </div>
+    </section>
+
   </div>`;
   bindStoreBar(root);
   fillAds(root);
+  const stopFeed=mountFeed(root.querySelector("#feed"));
 
   // --- featured carousel ---
   // A game with a trailer plays it (muted until the viewer turns sound on) in place of the
@@ -291,9 +257,6 @@ export async function render(root) {
     };
   }
 
-  // --- trending scroller ---
-  $$('[data-scroll]', root).forEach((b) => { b.onclick = () => $('#trending', root).scrollBy({ left: +b.dataset.scroll * 600, behavior: 'smooth' }); });
-
   // --- tabs with hover preview ---
   const showTab = (k) => {
     $$('.tabs button', root).forEach((b) => b.classList.toggle('on', b.dataset.tab === k));
@@ -302,13 +265,14 @@ export async function render(root) {
     $('#tabList .list-row', root)?.classList.add('hot');
   };
   $('.tabs', root).onclick = (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); };
-  $('#tabList', root).addEventListener('mouseover', (e) => {
+  const highlight=(e)=>{
     const row = e.target.closest('[data-preview]');
     if (!row || row.classList.contains('hot')) return;
     $$('#tabList .list-row', root).forEach((r) => r.classList.toggle('hot', r === row));
     $('#tabPreview', root).innerHTML = preview(state.byId.get(row.dataset.preview));
-  });
-  showTab(tabs.top.length ? 'top' : 'played'); // no paid games on the store: nothing to rank by sales
+  };
+  for(const event of ['mouseover','focusin'])$('#tabList',root).addEventListener(event,highlight);
+  showTab('trending');
 
-  return () => { clearInterval(timer); stopVideo(); };
+  return () => { stopFeed();clearInterval(timer); stopVideo(); };
 }

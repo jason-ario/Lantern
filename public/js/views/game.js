@@ -60,7 +60,7 @@ export async function render(root, [id], query) {
     <div class="crumbs"><a href="/store" data-link>All Games</a> › <a href="/search?tag=${encodeURIComponent(g.tags[0])}" data-link>${esc(g.tags[0])}</a> › <span>${esc(g.title)}</span></div>
     <div class="gp-head">
       <h1>${esc(g.title)}</h1>
-      <div class="gp-head-actions" id="wishHead"></div>
+      <div class="airActions"><button class="btn btn-ghost" id="shareGame">Share game</button><div class="gp-head-actions" id="wishHead"></div></div>
     </div>
     <div class="gp-top">
       <div class="gp-media">
@@ -70,14 +70,14 @@ export async function render(root, [id], query) {
           : `<button data-i="${i}" style="background-image:url('${esc(m.img)}')" aria-label="${m.banner ? 'Banner' : `Screenshot ${i}`}"></button>`).join('')}</div>
       </div>
       <aside class="gp-side">
-        <div class="gp-capsule" style="background-image:url('${esc(g.media.header)}')">${logo(g, 'md')}</div>
+        <div class="gp-capsule" style="background-image:url('${esc(g.media.header)}')"></div>
         <p class="gp-short">${esc(g.shortDescription)}</p>
         ${g.rank?.badges?.length ? `<div class="gp-badges">${rankBadges(g, 3)}</div>` : ''}
         <dl class="gp-facts">
           <dt>All reviews</dt><dd><span class="${r.cls}">${r.label}</span>${g.rating ? ` <span class="muted">(${g.rating.count.toLocaleString()})</span>` : ''}</dd>
           ${g.rank && g.rank.status !== 'new' && g.rank.players >= 10 ? `<dt>Players</dt><dd>${compact(g.rank.players)} this month · ~${g.rank.medianMinutes} min typical</dd>` : ''}
           <dt>Release date</dt><dd>${date(g.releaseDate)}${g.status === 'coming_soon' ? ' <span class="soon-pill">Upcoming</span>' : ''}</dd>
-          <dt>Developer</dt><dd><a href="/search?dev=${encodeURIComponent(g.developer?.id ?? '')}" data-link>${esc(g.developer?.name)}</a></dd>
+          <dt>Developer</dt><dd><a href="/creators/${encodeURIComponent(g.developer?.id ?? '')}" data-link>${esc(g.developer?.name)}</a></dd>
           <dt>Publisher</dt><dd>${esc(g.developer?.name)}</dd>
         </dl>
         <div class="gp-tags-label">Popular tags</div>
@@ -126,6 +126,7 @@ export async function render(root, [id], query) {
 
         <section class="gp-sec" id="reviews">
           <h3>Player reviews</h3>
+          ${g.demo?'<div class="tabs" id="editions"><button class="on" data-ed="full">Full game</button><button data-ed="demo">Demo</button></div>':''}
           <div id="revBody"><div class="spinner"></div></div>
         </section>
       </div>
@@ -159,6 +160,11 @@ export async function render(root, [id], query) {
   fillAds(root);
 
   // media viewer
+  $('#shareGame',root).onclick=async()=>{
+    const link=location.origin+'/app/'+encodeURIComponent(g.id);
+    try{await navigator.clipboard.writeText(link);toast('Game link copied',{kind:'ok'})}
+    catch{window.prompt('Copy game link',link)}
+  };
   const stage = $('#stage', root);
   // Stop a trailer properly: clearing src also cancels its download, so a big trailer
   // doesn't keep streaming in the background after you switch slides or leave the page.
@@ -203,7 +209,7 @@ export async function render(root, [id], query) {
   wishHead();
 
   // ---------- reviews ----------
-  let revFilter = null, editing = false;
+  let edition='full',revSeq=0,revFilter = null, editing = false;
   const revBody = $('#revBody', root);
   const reviewCard = (x) => `<article class="review ${x.up ? 'up' : 'down'}${x.mine ? ' mine' : ''}">
     <div class="rv-who">${avatar({ displayName: x.author.name, avatarHue: x.author.avatarHue }, 34)}<div><b>${esc(x.author.name)}</b><small>${hours(x.playtimeSeconds)} on record</small></div></div>
@@ -223,18 +229,19 @@ export async function render(root, [id], query) {
   </form>`;
   const loadReviews = async () => {
     let d;
-    try { d = await api.reviews.list(g.id, revFilter); } catch (err) { revBody.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    const ticket=++revSeq;
+    try { d = await api.reviews.list(g.id, revFilter,edition);if(ticket!==revSeq)return; } catch (err) {if(ticket!==revSeq)return; revBody.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
     const rr = ratingLabel(d.rating);
     const el = d.eligibility;
     const cta = d.mine && !editing ? ''
       : el.ok ? composer(editing ? d.mine : null)
-      : el.reason === 'account' ? '<div class="rv-cta"><span>Own this game? Sign in to review it.</span><button class="btn btn-buy btn-sm" id="rvSignup">Sign in</button></div>'
-      : el.reason === 'not_owned' ? '<div class="rv-cta muted small">Only players who own this game can review it.</div>' : '';
+      : el.reason === 'account' ? '<div class="rv-cta"><span>Sign in to review this build.</span><button class="btn btn-buy btn-sm" id="rvSignup">Sign in</button></div>'
+      : el.reason === 'not_played' ? '<div class="muted">Play the demo before reviewing it.</div>' : el.reason === 'not_owned'  ? '<div class="rv-cta muted small">Only players who own this game can review it.</div>' : '';
     revBody.innerHTML = `
       ${d.rating ? `<div class="rev">
         <div class="rev-score"><div class="${rr.cls} rev-label">${rr.label}</div><div class="muted">${d.rating.pct}% of ${d.rating.count.toLocaleString()} ${d.rating.count === 1 ? 'review is' : 'reviews are'} positive</div></div>
         <div class="rev-bar"><div style="width:${d.rating.pct}%"></div></div>
-      </div>` : '<p class="muted">No reviews yet. Owners can be the first.</p>'}
+      </div>` : '<p class="muted">No reviews yet.</p>'}
       ${d.mine && !editing ? `<div class="rv-mine-h"><span>Your review</span><button class="btn btn-ghost btn-sm" id="rvEdit">Edit</button></div>${reviewCard(d.mine)}` : ''}
       ${cta}
       ${d.total || revFilter ? `<div class="rv-filter">${[[null, 'All'], ['up', '👍 Positive'], ['down', '👎 Negative']].map(([v, l]) => `<button data-rf="${v ?? ''}" class="${revFilter === v ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
@@ -243,17 +250,23 @@ export async function render(root, [id], query) {
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();
       const btn = f.querySelector('.btn-buy'); btn.disabled = true;
-      try { await api.reviews.save(g.id, f.elements.up.value === '1', f.elements.text.value); editing = false; toast('Thanks! Your review is live', { kind: 'ok' }); loadReviews(); }
+      try { await api.reviews.save(g.id, f.elements.up.value === '1', f.elements.text.value,edition); editing = false; toast('Thanks! Your review is live', { kind: 'ok' }); loadReviews(); }
       catch (err) { btn.disabled = false; toast(esc(err.message), { kind: 'error' }); }
     };
     $('#rvEdit', revBody)?.addEventListener('click', () => { editing = true; loadReviews(); });
     $('#rvCancel', revBody)?.addEventListener('click', () => { editing = false; loadReviews(); });
-    $('#rvDelete', revBody)?.addEventListener('click', async () => { try { await api.reviews.remove(g.id); editing = false; toast('Review deleted'); loadReviews(); } catch (err) { toast(esc(err.message), { kind: 'error' }); } });
+    $('#rvDelete', revBody)?.addEventListener('click', async () => { try { await api.reviews.remove(g.id,edition); editing = false; toast('Review deleted'); loadReviews(); } catch (err) { toast(esc(err.message), { kind: 'error' }); } });
     $('#rvSignup', revBody)?.addEventListener('click', () => openAuth({ mode: 'login', onDone: () => loadReviews() }));
     revBody.querySelectorAll('[data-rf]').forEach((b) => { b.onclick = () => { revFilter = b.dataset.rf || null; loadReviews(); }; });
     revBody.querySelectorAll('[data-report-review]').forEach((b) => { b.onclick = () => requireAccount('Sign in to report a review.', () => openReport('review', b.dataset.reportReview, 'this review')); });
     revBody.querySelectorAll('[data-mod]').forEach((b) => { b.onclick = async () => { try { await api.reviews.moderate(b.dataset.mod); toast('Review removed'); loadReviews(); } catch (err) { toast(esc(err.message), { kind: 'error' }); } }; });
   };
+  const editions=root.querySelectorAll('[data-ed]');
+  editions.forEach(btn=>btn.onclick=()=>{
+    edition=btn.dataset.ed;editing=false;revFilter=null;
+    editions.forEach(b=>b.classList.toggle('on',b===btn));
+    revBody.textContent='Loading reviews…';loadReviews();
+  });
   loadReviews();
   $('#reportGame', root)?.addEventListener('click', () => requireAccount('Sign in to report a game.', () => openReport('game', g.id, g.title)));
 

@@ -1,3 +1,4 @@
+import {live,watch,broadcast,creators} from './views/streams.js';
 // Platform shell: boot, navigation, routing.
 import { boot, state, onChange, applyUserState } from './state.js';
 import { api } from './api.js';
@@ -23,16 +24,20 @@ import { needsFullLoad } from './ads.js';
 import { migrateLegacyStorage } from './migrate.js';
 
 const routes = [
+  [/^\/live\/?$/,live,'live'],
+  [/^\/watch\/([^/]+)\/?$/,watch,'live'],
+  [/^\/broadcast\/?$/,broadcast,'live'],
+  [/^\/creators(?:\/([^/]+))?\/?$/,creators,'creators'],
   [/^\/$/, () => navigate('/store', { replace: true })],
   [/^\/store\/?$/, store, 'store'],
   [/^\/app\/([^/]+)\/?$/, gamePage, 'store'],
-  [/^\/search\/?$/, search, 'store'],
+  [/^\/search\/?$/, search, 'games'],
   [/^\/library\/?$/, library, 'library'],
   [/^\/library\/([^/]+)\/?$/, library, 'library'],
   [/^\/wishlist\/?$/, wishlist, 'wishlist'],
   [/^\/profile\/?$/, profile, 'profile'],
   [/^\/publish\/?$/, publish, 'publish'],
-  [/^\/developers\/?$/, developers, 'developers'],
+  [/^\/developers\/?$/, developers, 'creators'],
   [/^\/play\/([^/]+)\/?$/, play, null],
   [/^\/checkout\/complete\/?$/, checkoutComplete, 'store'],
   [/^\/admin\/?$/, admin, 'admin'],
@@ -43,7 +48,7 @@ const routes = [
 
 // Pages that need an account. Signed-out visitors see a sign-up prompt instead
 // (the store, game pages, the creator guide and legal pages stay public).
-const NEEDS_ACCOUNT = new Set([library, wishlist, profile, play, checkoutComplete]);
+const NEEDS_ACCOUNT = new Set([broadcast,library, wishlist, profile, play, checkoutComplete]);
 function gateReason(mod, m) {
   if (mod === play) { const g = state.byId.get(decodeURIComponent(m[1])); return `Create a free account to play${g ? ` ${g.title.replace(/[.!?]+$/, '')}` : ''}. Your saves, achievements and library follow you everywhere.`; }
   if (mod === wishlist) return 'Create a free account to keep a wishlist.';
@@ -104,7 +109,7 @@ async function render() {
     }
     if (gated) { renderGate(mod, m, query); return; }
     try {
-      cleanup = (await mod.render(isPlay ? document.getElementById('runtime-root') : view, m.slice(1).map(decodeURIComponent), query)) ?? null;
+      cleanup = (await mod.render(isPlay ? document.getElementById('runtime-root') : view, m.slice(1).map(v=>decodeURIComponent(v??'')), query)) ?? null;
     } catch (err) {
       console.error(err);
       view.innerHTML = `<div class="page empty-state"><h2>That wasn't the vibe</h2><p>${esc(err.message)}</p><a class="btn" href="/store" data-link>Back to Store</a></div>`;
