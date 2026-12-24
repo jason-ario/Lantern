@@ -1439,7 +1439,10 @@ body,.store,.page{background-image:none}
 .steps button:hover{color:var(--play)}
 .airhero{grid-template-columns:minmax(0,2.16fr) minmax(340px,1fr);margin:0;background:linear-gradient(110deg,#111115 55%,#24242c);border:1px solid var(--line)}
 .teaser{isolation:isolate;position:relative;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden;background:#08090c}
-.teaser img,.teaser video{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:-1}
+.teaser img,.teaser video,.scene{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:-1}
+.scene{background:url('/premiere/art.jpg') .2% 94%/404% auto}
+.scene2{background-position:33.4% 94%}.scene3{background-position:66.6% 94%}.scene4{background-position:99.8% 94%}
+.streamCard>div{isolation:isolate}
 .teaser img{filter:brightness(.84)}
 .teaser i{display:grid;place-items:center;border-radius:50%;width:49px;height:49px;background:#08090ca8;color:white;font:22px Arial}
 .teaser:hover i{background:#141417}
@@ -1924,3 +1927,151 @@ body,.store,.page{background-image:none}
     animation:none;background:#202027;
   }
 }
+
+/* Creator navigation */
+#creatorRail,#openRail,#railShade{display:none}
+body.withChannels{--rail:226px}
+body.railCompact.withChannels{--rail:62px}
+.withChannels #view,.withChannels .site-footer{margin-left:var(--rail)}
+.withChannels:not(.in-game) #creatorRail{position:fixed;top:var(--nav-h);bottom:0;left:0;z-index:42;display:block;width:var(--rail);background:#1b1b21;border-right:1px solid var(--line);overflow:auto;padding:14px 8px;scrollbar-width:thin}
+.railHead,.railTitle,.channelRow,.streamBy,.channelTabs,#creatorFollowing article,.watchInfo,.airChat header{display:flex;align-items:center;gap:10px}
+.railHead,.railTitle,#creatorFollowing article{justify-content:space-between}
+.railHead{font-size:19px;padding:0 8px}
+.railHead button,#openRail,.airChat header button,.deckArrow{background:none;border:0;font:22px var(--ui);color:white;padding:4px;cursor:pointer}
+.railTitle,#channelRows h3{font:700 14px var(--ui);margin:22px 7px 9px;text-transform:none;letter-spacing:0}
+.railTitle span,.railAll,.watchDetails a,.watchAbout a{color:var(--play)}
+.railAll{display:block;font-size:13px;margin:14px 8px}
+#channelRows p{font-size:13px;color:var(--text-3);margin:10px 8px}
+.channelRow{min-width:0;padding:8px 5px;border-radius:9px;font-size:14px}
+.channelRow:hover,.railHead button:hover,.deckArrow:hover{background:#ffffff0d}
+.channelRow>span+span{flex:1;min-width:0}
+.channelRow b,.channelRow small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.channelRow small,.streamBy small{font-size:12px;color:var(--text-2);margin-top:3px}
+.channelRow em{font:500 11px var(--ui);color:var(--text-3)}
+.channelRow em.now{color:#ff6278}
+.channelRow em.now:before{content:'● ';font-size:10px}
+.channelFace{position:relative;isolation:isolate;display:grid;place-items:center;overflow:hidden;flex:none;border-radius:50%;width:34px;height:34px;font-weight:700;color:#20162d;background:#ccb2ff}
+.channelFace img{width:100%;height:100%;object-fit:cover}
+.channelFace .scene{z-index:1}
+.channelTabs{margin-bottom:14px}
+.channelTabs a{padding:8px 14px;border-radius:10px;background:var(--panel-2)}
+.channelTabs [aria-current=true]{background:var(--play);color:var(--play-ink)}
+#creatorFollowing{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+#creatorFollowing article{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--panel)}
+#creatorFollowing .channelRow{flex:1}
+.followChannel[aria-pressed=true]{background:var(--panel-3);color:var(--text)}
+@media(min-width:901px){
+ .railCompact #creatorRail :is(.railHead b,.railTitle,.railAll,h3,p,.channelRow>span+span,.channelRow em){display:none}
+ .railCompact #railToggle{transform:rotate(180deg)}
+ .railCompact .railHead{justify-content:center;margin-bottom:12px}
+}
+@media(max-width:900px){
+ .withChannels #view,.withChannels .site-footer{margin:0}
+ .withChannels #openRail{display:block}
+ .withChannels:not(.in-game) #creatorRail{display:none}
+ .withChannels.railOpen:not(.in-game) #creatorRail{display:block;width:240px;z-index:75}
+ .withChannels.railOpen #railShade{display:block;position:fixed;inset:0;z-index:72;background:#0008;border:0}
+}
+/* Layered stream carousel */
+.streamDeck{position:relative;isolation:isolate;display:grid;align-items:center;margin:24px 0 0;outline-offset:6px;container-type:inline-size}
+.streamDeck .airhero{z-index:3;width:66%;margin:auto;border-radius:5px;grid-template-columns:70% 30%;background:#1b1b21;box-shadow:0 6px 25px #000b;border:0;align-items:stretch}
+.streamDeck .teaser{align-self:center;width:100%;aspect-ratio:16/9}
+.streamDeck .teaser video{z-index:0;object-fit:contain}
+.streamDeck .teaser strong{pointer-events:none}
+.streamDeck .prem-side{gap:clamp(7px,1cqw,15px);padding:clamp(10px,1.3cqw,20px);align-items:stretch}
+.streamDeck .prem-side h1{font:700 clamp(15px,1.55cqw,23px)/1.24 var(--ui);letter-spacing:-.025em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.streamBy b{color:var(--play);font-size:clamp(14px,1.4cqw,19px)}
+.streamBy small{display:block;font-size:14px}
+.streamBy .channelFace{width:clamp(32px,3.6cqw,52px);height:clamp(32px,3.6cqw,52px)}
+.streamDeck .prem-side .btn{align-self:flex-start;margin-top:auto;padding:8px 14px;font-size:14px}
+.streamDeck .prem-tags span{font-size:12px;padding:3px 9px}
+.wing{position:absolute;overflow:hidden;isolation:isolate;width:38%;height:84%;z-index:2;box-shadow:0 4px 17px #000b;filter:brightness(.49);background:#302949;border:0;padding:0;border-radius:4px;transition:filter .2s}
+.wing img{width:100%;height:100%;object-fit:cover}
+.wing.left{left:11%}.wing.right{right:11%}
+.wing.depth2{height:68%;z-index:1;filter:brightness(.28)}
+.wing.depth2.left{left:5%}.wing.depth2.right{right:5%}
+.wing:hover,.wing:focus-visible{filter:brightness(.9)}
+.deckArrow{position:absolute;z-index:4;font-size:40px;line-height:1;width:4%;border-radius:8px;padding:4px 0}
+.deckArrow.next{right:0}.deckArrow.prev{left:0}
+#feed .prem-pips{margin-bottom:-10px}
+@container (max-width:1000px){
+ .streamDeck .airhero{width:76%;grid-template-columns:67% 33%}
+ .wing.left{left:8%}.wing.right{right:8%}
+ .streamDeck .prem-tags{display:none}
+}
+@container (max-width:710px){
+ .streamDeck .airhero{width:88%;display:block}
+ .streamDeck .prem-side{display:grid;grid-template-columns:1fr auto;align-items:center}
+ .streamDeck .prem-side h1{grid-column:1/-1}
+ .streamDeck .prem-side .btn{grid-row:1;grid-column:2;padding:7px 10px;font-size:12px}
+ .wing{display:none}
+ .deckArrow{width:6%;font-size:26px}
+}
+/* Watch room */
+.airRoom.watching{padding:0;gap:0;grid-template-columns:minmax(0,1fr) clamp(270px,22vw,360px);align-items:start}
+.watchVideo{background:#000}
+.watchVideo video,.watchVideo .teaser{aspect-ratio:16/9;display:block;width:100%;object-fit:contain;margin:0;max-height:calc(100dvh - var(--nav-h) - 105px)}
+.watchInfo{align-items:flex-start;padding:20px;gap:18px}
+.watchFace{position:relative}
+.watchFace .channelFace{width:62px;height:62px;outline:2px solid var(--play)}
+.watchFace .liveStatus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);background:#db2c48;color:#fff;border-radius:5px;font-size:10px;padding:3px 5px;white-space:nowrap}
+.watchDetails{flex:1;min-width:0}
+.watchDetails h2{font:750 22px var(--ui);margin:0}
+.watchDetails h1{font:650 17px var(--ui);margin:6px 0}
+.watchDetails .prem-tags{margin-top:10px}
+.watchActions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.watchAbout{margin:10px 20px 40px;padding:18px;background:var(--panel);border-radius:12px}
+.watchAbout h3{margin:0}
+.watching .airChat{position:sticky;top:var(--nav-h);height:calc(100dvh - var(--nav-h));border-radius:0;background:#19191e;min-width:0;padding:0 14px 18px}
+.watching .airChat header{padding:10px 0;border-bottom:1px solid var(--line)}
+.watching .chatLog{max-height:none;font-size:14px;line-height:1.55}
+.chatLog time,.chatWelcome{color:var(--text-3);font-size:13px}
+.watching .airChat form{flex-direction:column}
+.watching .airChat form button{align-self:flex-end}
+.watching.chatClosed{grid-template-columns:minmax(0,1fr) 46px}
+.watching.chatClosed .airChat{padding:4px}
+.chatClosed .airChat>:not(header),.chatClosed .airChat header b{display:none}
+@media(max-width:1100px){
+ .watchInfo{flex-wrap:wrap}.watchActions{width:100%;justify-content:start}
+ .watchFace .channelFace{width:44px;height:44px}
+ .withChannels .prem .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:820px){
+ .airRoom.watching{grid-template-columns:minmax(0,1fr)}
+ .watchInfo{padding:15px}.watchAbout{display:none}
+ .watching .airChat{position:static;height:46dvh}
+ .watching.chatClosed .airChat{height:auto}
+}
+@media(max-width:520px){.withChannels .prem .cards{grid-template-columns:1fr}}
+
+
+.streamSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin:22px 0 32px}
+.streamSettings label,.streamSettings small{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px}
+.streamSettings label:has(input){justify-content:start}
+.streamSettings input{width:18px;height:18px;accent-color:var(--play)}
+.streamSettings select{max-width:55%}
+.streamSettings small,.streamAdmin .adm-main span{color:var(--text-2)}
+.streamSettings>*:not(section){justify-self:start;align-self:center}
+.streamSettings a{color:var(--play)}
+.streamAdmin .sec-h{justify-content:space-between}
+.streamAdmin .adm-card,.reviewSearch{align-items:center}
+.streamAdmin details,.streamAdmin h2{margin-top:14px}
+.streamAdmin summary{cursor:pointer;color:var(--play)}
+.reviewSearch{display:flex;gap:12px;flex-wrap:wrap}
+.reviewSearch input{flex:1;min-width:160px}
+.streamAdmin .adm-stat b{font-size:clamp(16px,1.6vw,26px)}
+@media(max-width:760px){.streamSettings{grid-template-columns:1fr}.admin .adm-card.slim{grid-template-columns:minmax(0,1fr)}}
+/* The exposed strip is the hit target for each neighboring channel. */
+.streamDeck .wing{width:6%;overflow:hidden}
+.streamDeck .wing :is(img,.scene){position:absolute;inset:0 auto 0 0;width:auto;aspect-ratio:16/9;height:100%;max-width:none}
+.streamDeck .wing.right :is(img,.scene){left:auto;right:0}
+@container(max-width:1000px){.streamDeck .wing.depth1{width:4%}.streamDeck .wing.depth2{width:3%}}
+
+.livePage .channelTabs a[aria-current=true]{color:var(--play-ink)}
+.watching .chatLog p{margin:12px 0}
+.watching .chatLog p:nth-child(3n+1) b{color:#c6a5ff}
+.watching .chatLog p:nth-child(3n+2) b{color:#5edfe2}
+.watchCount{align-self:center;color:#ff718e}
+.watchInfo .watchActions{max-width:45%}
+@media(max-width:1100px){.watchInfo .watchActions{max-width:none}}
+@media(max-width:420px){.topnav .brand-word{font-size:16px}.topnav .nav-auth .nav-signin{padding-inline:6px}}

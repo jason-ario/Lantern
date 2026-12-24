@@ -1,3 +1,15 @@
+import {portrait,followButton,refreshChannels,showCreators} from '../channels.js';
+import { samples } from '../stream-samples.js';
+function previews(){
+  const config=state.site.streams;
+  if(!(config?.previews??state.site.demoVisible))return [];
+  return [...samples].sort((a,b)=>Number(b.id===config?.lead)-Number(a.id===config?.lead));
+}
+async function directory(){
+  const result=await service.directory();
+  state.site.streams=result.settings;
+  return result.rooms;
+}
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, capsule, toast } from '../ui.js';
@@ -22,6 +34,7 @@ function poll(root, id, preview = false) {
   const video = root.querySelector('video'),
     chat = root.querySelector('.chatLog'),
     status = root.querySelector('.liveStatus');
+  const viewer=preview?'':crypto.randomUUID();
   let seq = 0,
     timer,
     closed = false,
@@ -48,7 +61,7 @@ function poll(root, id, preview = false) {
           (video.getBoundingClientRect().bottom > 0 &&
             video.getBoundingClientRect().top < innerHeight))
       ) {
-        const { segment, chat: rows } = await service.poll(id, seq);
+        const { segment, chat: rows, locked, viewers } = await service.poll(id, seq,viewer);
         if (closed) return;
         if (segment) {
           pending = segment;
@@ -56,8 +69,12 @@ function poll(root, id, preview = false) {
           if (!video.src || video.ended) play();
         }
         if (chat) {
+          const count=root.querySelector('.watchCount');
+          if(count)count.textContent=viewers+' watching';
+          const input=root.querySelector('form input');
+          if(input){input.disabled=locked;input.placeholder=locked?'Chat paused':'Send a message'}
           const html = rows
-            .map((row) => `<p><b>${esc(row.name)}</b> ${esc(row.text)}</p>`)
+            .map((row) => `<p><time>${row.time?new Date(row.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</time> <b>${esc(row.name)}</b> ${esc(row.text)}</p>`)
             .join('');
           if (html !== shown) {
             chat.innerHTML = shown = html;
@@ -85,42 +102,125 @@ function poll(root, id, preview = false) {
   };
 }
 export const signal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>';
-const initials = name => esc(name.split(' ').map(s=>s[0]).join('').slice(0,2).toUpperCase());
-export function mountFeed(root) {
+const art = r => r.art === 0 ? '<img src="/premiere/1.jpg" alt="Good Boy gameplay">' : `<span class="scene scene${r.art}"></span>`;
+function watchLayout(box,r,sample=false){
+  const game=state.byId.get(r.game);
+  const url=location.href;
+  const media=sample&&r.art?`<div class="teaser">${art(r)}</div>`:
+    `<video controls autoplay muted playsinline ${sample?'loop poster="/premiere/1.jpg" src="/premiere/trailer.mp4"':''}></video>`;
+  box.innerHTML=`<section class="watchMain">
+    <div class="watchVideo">${media}</div>
+    <div class="watchInfo">
+      <div class="watchFace">${portrait({...r,name:r.creator,image:game?.media.cover})}<small class="liveStatus">${sample?'PREVIEW':'LIVE'}</small></div>
+      <div class="watchDetails"><h2>${esc(r.creator)}</h2><h1>${esc(r.title)}</h1>
+      <div>${sample?r.name:titleLink(r)}</div><div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,5).map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>
+      <div class="watchActions">${r.mine?'':followButton({id:sample?r.id:r.channelId,following:r.following})}
+      ${sample?'':'<small class="watchCount"></small>'}
+      <button class="btn btn-sm" id="shareRoom">Copy link</button>
+      ${!sample&&(r.mine||state.creator.admin)?'<button class="btn" id="endRoom">End stream</button>':''}</div>
+    </div>
+    <div class="watchAbout"><h3>About ${esc(r.creator)}</h3>
+      <p>${sample?'This is a sample broadcast for '+r.name+'.':esc(game?.shortDescription||r.category)}</p>
+      <a href="/live" data-link>Explore vibe streams →</a></div>
+  </section>
+  <aside class="airChat">
+    <header><button aria-label="Collapse chat" aria-expanded="true">⇥</button><b>${sample?'Sample chat':'Stream chat'}</b></header>
+    <div class="chatLog" role="log"></div>
+    <div class="chatWelcome">${sample?'Chat is available during live broadcasts.':'Welcome to '+esc(r.creator)+'’s chat.'}</div>
+    ${sample?'':state.user?'<form><input autocomplete="off" aria-label="Chat message" maxlength="280" required placeholder="Send a message"><button class="btn btn-play">Chat</button></form>':'<a data-link href="/profile">Sign in to chat</a>'}
+  </aside>`;
+  if(sample){
+    const lines=[
+      ['mossy','Is that the courtyard from the first level?'],
+      ['devkai','I love how Bicho stops to look back.'],
+      ['luna','What happens if the ball rolls down the steps?'],
+      ['orbitlab','That would be a fun way to find a hidden path.']
+    ];
+    box.querySelector('.chatLog').innerHTML=(r.art===0?lines:[['devkai','What are you using for the lighting?'],['mossy','Would love to try this build.']])
+      .map(([name,message],i)=>`<p><time>0:${12+i*6}</time> <b>${name}</b> ${message}</p>`).join('');
+  }
+  const toggle=box.querySelector('.airChat button');
+  toggle.onclick=()=>{
+    const hidden=box.classList.toggle('chatClosed');
+    toggle.setAttribute('aria-expanded',String(!hidden));
+    toggle.setAttribute('aria-label',hidden?'Expand chat':'Collapse chat');
+    toggle.textContent=hidden?'⇤':'⇥';
+  };
+  box.querySelector('#shareRoom').onclick=async e=>{
+    const button=e.currentTarget;
+    try{await navigator.clipboard.writeText(url);button.textContent='Copied'}
+    catch{prompt('Copy stream link',url)}
+  };
+  refreshChannels();
+}
+
+function previewCard(r) {
+  return `<a class="streamCard" href="/watch/${r.id}" data-link><div>${art(r)}<strong>● PREVIEW</strong></div><b>${r.title}</b><small>${r.creator} · ${r.category}</small></a>`;
+}
+export function mountFeed(root,onlyDeck=false) {
   let stop,closed=false,index=0,rooms=[],last='',timer;
   function show(){
     stop?.();
     root.replaceChildren();
     if(!rooms.length) return;
+    const preview=rooms[0].art!==undefined;
     const r=rooms[index];
     const game=state.byId.get(r.game);
     const url='/watch/'+encodeURIComponent(r.id);
     const others=rooms.filter(s=>s!==r).slice(0,4);
-    root.innerHTML=`<div class="sec-h"><h2>${signal}Featured vibe streams</h2>${rooms.length>1?'<div class="steps"><button data-step="-1" aria-label="Previous stream">‹</button><button data-step="1" aria-label="Next stream">›</button></div>':''}</div>
-      <section class="airhero">
-      <a class="teaser" href="${url}" data-link aria-label="Watch ${esc(r.title)}"><video muted playsinline></video><strong>● LIVE</strong><i>▶</i></a>
-      <div class="prem-side"><div class="prem-line"><span>${initials(r.creator)}</span>${esc(r.creator)}</div>
-      <h1>${esc(r.title)}</h1>${titleLink(r)}
-      <div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,4).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
-      <div class="airActions"><a href="${url}" class="btn btn-play" data-link>▶ &nbsp;Watch now</a><a class="btn" href="/live" data-link>All vibe streams</a></div></div></section>
-      <div class="prem-pips">${rooms.length>1?rooms.map((s,i)=>`<button data-show="${i}" aria-current="${r===s}" aria-label="Show ${esc(s.title)}"></button>`).join(''):''}</div>
-      ${others.length?`<div class="sec-h"><h2>${signal}Building live</h2><a href="/live" data-link>All vibe streams</a></div>
-      <div class="streamGrid">${others.map(item=>card(item)).join('')}</div>`:''}`;
-    stop=poll(root,r.id,true);
-    root.querySelectorAll('[data-step],[data-show]').forEach(b=>b.onclick=()=>{
-      index=b.dataset.show!==undefined ? Number(b.dataset.show) : (index+Number(b.dataset.step)+rooms.length)%rooms.length;
+    const at=n=>rooms[(index+n+rooms.length)%rooms.length];
+    function flank(n){
+      const s=at(n),image=state.byId.get(s.game)?.media.header;
+      return `<button class="wing ${n<0?'left':'right'} depth${Math.abs(n)}" data-step="${n}" aria-label="Preview ${esc(s.title)}">
+        ${preview?art(s):image?`<img alt="" src="${esc(image)}">`:`<span>${esc(s.creator)}</span>`}</button>`;
+    }
+    const visual=!preview?'<video muted playsinline></video>':
+      r.art===0?'<video controls muted playsinline loop poster="/premiere/1.jpg" src="/premiere/trailer.mp4" '+(matchMedia('(prefers-reduced-motion: reduce)').matches?'':'autoplay')+'></video>':art(r);
+    const nav=rooms.length>1;
+    root.innerHTML=`<section aria-label="Featured vibe streams" aria-roledescription="carousel" class="streamDeck" tabindex="0">
+      ${nav?`<button class="deckArrow prev" data-step="-1" aria-label="Previous stream">‹</button>
+        ${rooms.length>=4?flank(-2)+flank(2):''}${flank(-1)+flank(1)}
+        <button class="deckArrow next" data-step="1" aria-label="Next stream">›</button>`:''}
+      <div class="airhero">
+        <div class="teaser">${visual}<strong>● ${preview?'PREVIEW':'LIVE'}</strong>${preview&&r.art?`<a href="${url}" data-link aria-label="Watch ${esc(r.title)}"><i>▶</i></a>`:''}</div>
+        <div class="prem-side" aria-live="polite">
+          <div class="streamBy">${portrait({...r,name:r.creator,image:game?.media.cover})}<div><b>${esc(r.creator)}</b>
+            <small>${preview?r.name:game?titleLink(r):esc(r.category)}</small></div></div>
+          <div class="prem-tags">${[r.category,...(game?.tags||[]),...(r.art===0?['Dogs','Story Rich']:[])].slice(0,2).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
+          <h1>${esc(r.title)}</h1><a href="${url}" class="btn btn-play" data-link>▶ &nbsp;Watch now</a>
+        </div>
+      </div></section>
+      <div class="prem-pips">${nav?rooms.map((s,i)=>`<button data-show="${i}" aria-current="${r===s}" aria-label="Show ${esc(s.title)}"></button>`).join(''):''}</div>
+      ${!onlyDeck&&others.length?`<div class="sec-h"><h2>${signal}Building live</h2><a href="/live" data-link>All vibe streams</a></div>
+      <div class="streamGrid">${others.map(item=>preview?previewCard(item):card(item)).join('')}</div>`:''}`;
+    if(!preview){root.querySelector('.teaser video').controls=true;stop=poll(root,r.id,true)}
+    const deck=root.querySelector('.streamDeck');
+    function move(n){
+      if(!nav)return;
+      index=(index+n+rooms.length)%rooms.length;
       show();
-      root.querySelector('[aria-label="'+CSS.escape(b.ariaLabel)+'"]')?.focus({preventScroll:true});
+      root.querySelector('.streamDeck').focus({preventScroll:true});
+    }
+    deck.onkeydown=e=>{
+      if(e.target.tagName==='VIDEO')return;
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
+    };
+    let startX;
+    deck.ontouchstart=e=>startX=e.touches[0].clientX;
+    deck.ontouchend=e=>{const dx=startX-e.changedTouches[0].clientX;if(Math.abs(dx)>60)move(Math.sign(dx))};
+    root.querySelectorAll('[data-step],[data-show]').forEach(b=>b.onclick=()=>{
+      move(b.dataset.show!==undefined?Number(b.dataset.show)-index:Number(b.dataset.step));
     });
   }
 
   async function load() {
     try {
-      rooms = await service.list();
+      rooms = await directory();
     } catch {
       rooms = [];
     }
     if (closed) return;
+    if(!rooms.length) rooms=previews();
     const key = 'rooms:' + rooms.map((r) => r.id).join();
     if (last !== key) {
       last = key;
@@ -129,6 +229,8 @@ export function mountFeed(root) {
     }
     timer = setTimeout(load, 5000);
   }
+  rooms=previews();
+  if(rooms.length){last="rooms:"+rooms.map(r=>r.id).join();show()}
   load();
   return () => {
     closed = true;
@@ -196,7 +298,7 @@ function replayPage(root,id){
 
 export const live = {
   render(root) {
-    root.innerHTML = `<div class="page livePage"><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"><div class="loading-row" role="status" aria-label="Loading streams"></div></div><div id="past"></div></div>`;
+    root.innerHTML = `<div class="page livePage"><div id="feed"></div><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"><div class="loading-row" role="status" aria-label="Loading streams"></div></div><div id="past"></div></div>`;
     const list = root.querySelector('#rooms'),
       filter = root.querySelector('select');
     let rooms = [],
@@ -212,29 +314,33 @@ export const live = {
         ? `<div class="streamGrid">${rows.map(item=>card(item)).join('')}</div>`
         : rooms.length
           ? '<p>No streams in this category.</p>'
-          : empty;
+          : previews().length && !filter.value
+            ? `<h2>Stream previews</h2><div class="streamGrid">${previews().map(previewCard).join('')}</div>`
+            : empty;
     }
     async function load() {
       try {
-        rooms = await service.list();
+        rooms = await directory();
         paint();
       } catch {
         list.textContent = 'Unable to load streams.';
       }
       if (!closed) timer = setTimeout(load, 10000);
     }
+    const stopFeed=mountFeed(root.querySelector('#feed'),true);
     const stopReplays=mountReplays(root.querySelector('#past'),100);
     filter.onchange = paint;
     load();
     return () => {
       closed = true;
-      stopReplays();
+      stopFeed();stopReplays();
       clearTimeout(timer);
     };
   },
 };
 export const creators = {
-  render(root, [id]) {
+  render(root, [id], query) {
+    const only=query.has('following');
     const games = state.games.filter((g) => !id || g.developer?.id === id);
     const studios = [
       ...new Map(
@@ -244,10 +350,15 @@ export const creators = {
     root.innerHTML = `<section class="page livePage"><h1>${esc(id ? games[0]?.developer.name || 'Creator unavailable' : 'Creators')}</h1>
  <p>Make, promote and sell your game. Stream your build, invite players to test a demo and share the finished game with your audience.</p>
  <div class="airActions">${start}<a class="btn" href="/publish" data-link>Publish a game</a><a class="btn" href="/developers" data-link>Creator guide & SDK</a></div>
+ ${!id?`<div class="sec-h"><h2>Channels</h2></div>
+ <div class="channelTabs"><a href="/creators" data-link aria-current="${!only}">All creators</a><a href="/creators?following=1" data-link aria-current="${only}">Following</a></div>
+ <div id="creatorFollowing" data-only="${only}"></div>`:''}
  <div id="airChannels"></div>
- <div class="sec-h"><h2>${id ? 'Games' : 'Studios'}</h2></div>
- <div class="capsule-grid">${id ? games.map((g) => capsule(g)).join('') : studios.map((g) => `<a data-link href="/creators/${encodeURIComponent(g.developer.id)}"><img style="width:100%;border-radius:12px" src="${esc(g.media.header)}" alt=""><h3>${esc(g.developer.name)}</h3></a>`).join('')}</div></section>`;
+ ${only?'':`<div class="sec-h"><h2>${id ? 'Games' : 'Studios'}</h2></div>
+ <div class="capsule-grid">${id ? games.map((g) => capsule(g)).join('') : studios.map((g) => `<a data-link href="/creators/${encodeURIComponent(g.developer.id)}"><img style="width:100%;border-radius:12px" src="${esc(g.media.header)}" alt=""><h3>${esc(g.developer.name)}</h3></a>`).join('')}</div>`}</section>`;
+    if(!id)showCreators();
     const target = root.querySelector('#airChannels');
+    if(only)return;
     service
       .list()
       .then((rows) => {
@@ -262,11 +373,14 @@ export const creators = {
 };
 export const watch = {
   render(root, [id]) {
+    const sample=previews().find(r=>r.id===id);
+
     if(id.startsWith('replay-'))return replayPage(root,id.slice(7));
     const box = document.createElement('div');
-    box.className = 'airRoom';
+    box.className = 'airRoom watching';
     box.innerHTML='<div class="loading-row" role="status" aria-label="Loading stream"></div>';
     root.append(box);
+    if(sample){watchLayout(box,sample,true);return}
     let closed = false,
       stop;
     service
@@ -279,35 +393,7 @@ export const watch = {
             '<p>Stream ended. <a data-link href="/live">All streams</a></p>';
           return;
         }
-        box.innerHTML = `<div><h3>Other streams</h3><select aria-label="Categories"><option value="">All categories</option>${options}</select><div class="others"></div></div>
-  <section><video controls playsinline muted></video><small class="liveStatus">Connecting…</small><h2>${esc(r.title)}</h2><p>${esc(r.creator)} · ${esc(r.category)}</p>${titleLink(r)} ${state.user && !r.mine ? `<button class="btn" id="followStream" aria-pressed="${r.following}">${r.following ? 'Following' : 'Follow'}</button>` : ''} ${r.mine || state.creator.admin ? '<button class="btn" id="endRoom">End stream</button>' : ''}</section>
-  <section class="airChat"><h3>Stream chat</h3><div class="chatLog"></div>${state.user ? '<form><input required aria-label="Chat message" maxlength="280" placeholder="Send a message"><button class="btn btn-play">Send</button></form>' : 'Sign in to chat.'}</section>`;
-        const filter = box.querySelector('select');
-        filter.onchange = () => {
-          box.querySelector('.others').innerHTML =
-            rooms
-              .filter(
-                (x) =>
-                  x.id !== id && (!filter.value || filter.value === x.category),
-              )
-              .map(item=>card(item))
-              .join('') || '<p>No other streams.</p>';
-        };
-        filter.onchange();
-        const follow = box.querySelector('#followStream');
-        if (follow)
-          follow.onclick = async () => {
-            follow.disabled = true;
-            try {
-              r.following = (await service.follow(id, !r.following)).following;
-              follow.textContent = r.following ? 'Following' : 'Follow';
-              follow.setAttribute('aria-pressed', String(r.following));
-            } catch (e) {
-              toast(esc(e.message));
-            } finally {
-              follow.disabled = false;
-            }
-          };
+        watchLayout(box,r);
         const form = box.querySelector('form');
         if (form)
           form.onsubmit = async (e) => {
@@ -393,15 +479,20 @@ export const broadcast = {
     const modes=root.querySelectorAll('[data-source]');
     const intro=root.querySelector('#sourceHelp'), submit=form.querySelector('button');
     const setup=root.querySelector('.encoderSetup');
+    const policyState=state.site.streams??(state.site.streams={});
     let external=false, encoderRoom=null, refresh, configured=false, revision=0;
     function selectMode(encoder){
+      const policy=state.site.streams||{};
+      const blocked=(encoder?policy.encoder:policy.browser)===false;
+      form.elements.save.closest('label').hidden=policy.recording===false;
+      if(policy.recording===false)form.elements.save.checked=false;
       external=encoder;
       modes.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.source==='encoder')===encoder)));
       form.elements.mic.parentElement.hidden=external;
       video.hidden=external;
       submit.textContent=external?'Get stream key':'Share screen and start';
-      submit.disabled=external&&!configured;
-      intro.textContent=!external?'Choose a window to share. Hide private details before you start. Viewers will see a short delay.':
+      submit.disabled=blocked||(external&&!configured);
+      intro.textContent=blocked?'An admin has paused new streams from this source.':!external?'Choose a window to share. Hide private details before you start. Viewers will see a short delay.':
         configured?'Set your stream details, then connect OBS or any encoder that supports custom RTMP.':'The encoder server is not configured on this site yet.';
     }
     for(const b of modes)b.onclick=()=>selectMode(b.dataset.source==='encoder');
@@ -450,6 +541,8 @@ export const broadcast = {
         const state=await service.encoder();
         if(closed||id||stream||requested!==revision)return;
         configured=state.configured;
+        Object.assign(policyState,state.settings);
+        selectMode(external);
         if(state.room){
           selectMode(true);
           showEncoder(state.room);
@@ -472,7 +565,7 @@ export const broadcast = {
         setTimeout(()=>b.textContent='Copy',1500);
       }catch{input.select();toast('Press Ctrl+C or ⌘C to copy')}
     };
-    selectMode(false);
+    selectMode(state.site.streams?.browser===false&&state.site.streams?.encoder===true);
     syncEncoder();
 
     function stop(message = 'Stream ended') {

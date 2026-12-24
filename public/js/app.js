@@ -1,3 +1,4 @@
+import {installRail,syncRail} from './channels.js';
 import { watchMedia } from './loading.js';
 import {live,watch,broadcast,creators} from './views/streams.js';
 // Platform shell: boot, navigation, routing.
@@ -74,6 +75,7 @@ function renderGate(mod, m, query) {
 
 const view = document.getElementById('view');
 watchMedia(view);
+installRail();
 let cleanup = null;
 let renderSeq = 0;
 let lastNonPlay = '/store';
@@ -98,6 +100,7 @@ async function render() {
     const m = re.exec(path);
     if (!m) continue;
     if (typeof mod === 'function') return mod();
+    document.body.classList.toggle('withChannels', ['store','live','games','creators','wishlist','profile'].includes(nav));
     const gated = !state.user && NEEDS_ACCOUNT.has(mod);
     const isPlay = mod === play && !gated;
     document.body.classList.toggle('in-game', isPlay);
@@ -162,6 +165,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 function renderChrome() {
+  syncRail();
   const me = document.getElementById('meChip');
   me.innerHTML = state.user ? `${avatar(state.user, 26)}<span>${esc(state.user.displayName)}</span>` : '';
   me.classList.toggle('hidden', !state.user);

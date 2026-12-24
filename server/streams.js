@@ -74,8 +74,8 @@ const expire = () => {
 };
 setInterval(expire, 5000).unref();
 export function configureStreams({
-  route,
-  requireCreator,
+  route,catalog,studioName,samples,
+  requireCreator, requireAdmin, policy, publicStreams,
   fail,
   limit,
   listed,
@@ -88,7 +88,7 @@ export function configureStreams({
     r &&
     (!r.game || listed(r.game)) &&
     userById(r.owner)?.creator?.status !== 'suspended';
-  const replayVisible=r=>visible(r)&&userById(r.owner)&&!rooms.has(r.id)&&r.count&&Date.now()-r.date<ttl;
+  const replayVisible=r=>visible(r)&&!r.hidden&&userById(r.owner)&&!rooms.has(r.id)&&r.count&&Date.now()-r.date<ttl;
   route('GET','/api/replays',({user,session})=>[...archives.values()]
     .filter(replayVisible).sort((a,b)=>b.date-a.date)
     .map(r=>({id:r.id,title:r.title,category:r.category,game:r.game,creator:r.name,
@@ -107,6 +107,44 @@ export function configureStreams({
     return {ok:true};
   });
 
+  // Keep account follows when a broadcast ends. Studio-only catalog entries
+  // and opt-in preview channels have their own IDs until they have an owner.
+  function channels(user,session){
+    const map=new Map();
+    const followed=new Set(user?.followedCreators||[]);
+    const add=(id,name,extra={})=>{
+      if(id===user?.id||userById(id)?.creator?.status==='suspended')return;
+      const c=map.get(id)||{id,name,following:followed.has(id)};
+      map.set(id,{...c,...extra});
+    };
+    for(const game of catalog()){
+      const id=game.publishedBy||'studio-'+game.developerId;
+      const name=userById(id)?.displayName||studioName(game.developerId);
+      if(name&&!map.has(id))add(id,name,{studio:game.developerId,image:game.media?.cover,game:game.title});
+    }
+    for(const id of followed){
+      const account=userById(id);
+      if(account&&!map.has(id))add(id,account.displayName);
+    }
+    for(const r of rooms.values()){
+      if(r.seq&&visible(r))add(r.owner,r.name,{room:r.id,category:r.category,live:true});
+    }
+    if(publicStreams(session).previews){
+      for(const s of samples)add(s.id,s.creator,{room:s.id,game:s.name,preview:true,art:s.art});
+    }
+    return [...map.values()].sort((a,b)=>Number(!!b.live)-Number(!!a.live));
+  }
+  route('GET','/api/channels',({user,session})=>channels(user,session),publicRoute);
+  route('PUT','/api/channels/:id/follow',({user,session,params,body})=>{
+    if(typeof body?.enabled!=='boolean'||!channels(user,session).some(c=>c.id===params.id))
+      fail(400,'Choose an available creator');
+    const ids=new Set(user.followedCreators||[]);
+    if(body.enabled)ids.add(params.id);else ids.delete(params.id);
+    if(ids.size>1000)fail(400,'Following limit reached');
+    setFollows(user,[...ids]);
+    return {following:ids.has(params.id)};
+  });
+
   function find(id) {
     const r = rooms.get(id);
     if (!visible(r)) fail(404, 'Stream ended');
@@ -115,26 +153,80 @@ export function configureStreams({
   route(
     'GET',
     '/api/streams',
-    ({ user }) =>
-      [...rooms.values()]
+    ({ user,session,url }) => {
+      const rows=[...rooms.values()]
         .filter(visible)
         .filter((r) => r.seq)
+        .sort((a,b)=>Number(!!b.featured)-Number(!!a.featured))
         .map((r) => ({
           id: r.id,
           title: r.title,
           category: r.category,
           game: r.game,
-          creator: r.name,
+          creator: r.name, channelId:r.owner,
           following: !!user?.followedCreators?.includes(r.owner),
           mine: user?.id === r.owner,
           seq: r.seq,
-        })),
+        }));
+      return url.searchParams.has('directory')?{rooms:rows,settings:publicStreams(session)}:rows;
+    },
     publicRoute,
   );
   // Encoder credentials never appear in directory entries, public URLs or replays.
   const gateway = process.env.VIBE_INGEST_SECRET;
   const server = process.env.VIBE_INGEST_URL;
   const configured = gateway?.length >= 32 && /^rtmps?:\/\//.test(server || '');
+  route('GET','/api/admin/streams',({session})=>{
+    requireAdmin(session);
+    expire();
+    const sessions=[...rooms.values()].map(r=>({
+      id:r.id,title:r.title,creator:r.name,game:r.game,category:r.category,
+      encoder:r.encoder, saving:r.save, live:r.seq>0, featured:!!r.featured,
+      status:r.key?'Waiting for encoder':r.seq?'Live':'Connecting',
+      chat:r.chat, locked:!!r.locked,updated:r.updated
+    }));
+    const replays=[...archives.values()].filter(r=>!rooms.has(r.id)&&r.count)
+      .sort((a,b)=>b.date-a.date).map(r=>({
+        id:r.id,title:r.title,creator:r.name,bytes:r.bytes,date:r.date,
+        expires:r.date+ttl,hidden:!!r.hidden,visible:!!replayVisible(r)
+      }));
+    return {sessions,replays,used,maxBytes,configured:!!configured,policy:policy()};
+  });
+  route('POST','/api/admin/streams/:id',({session,params,body})=>{
+    requireAdmin(session);
+    const {id}=params;
+    const r=rooms.get(id);
+    const action=body?.action;
+    if(action==='hide'||action==='restore'){
+      const replay=archives.get(id);
+      if(!replay||r)fail(404,'Replay unavailable');
+      const change={...replay,hidden:action==='hide'};
+      fs.writeFileSync(file(id,'meta.tmp'),JSON.stringify(change));
+      fs.renameSync(file(id,'meta.tmp'),file(id,'meta'));
+      archives.set(id,change);
+      return {ok:true};
+    }
+    if(!r)fail(404,'Stream ended');
+    switch(action){
+      case 'feature':
+        if(!r.seq||!visible(r))fail(409,'Only a public live stream can be featured');
+        for(const room of rooms.values())room.featured=room===r;
+        break;
+      case 'unfeature':r.featured=false;break;
+      case 'lock':case 'unlock':r.locked=action==='lock';break;
+      case 'removeMessage':
+        if(!r.chat.some(m=>m.id===body.message))fail(404,'Message no longer available');
+        r.chat=r.chat.filter(m=>m.id!==body.message);
+        break;
+      case 'stop':
+        if(archives.has(id))discard(archives.get(id));
+        rooms.delete(id);
+        break;
+      default:fail(400,'Unknown moderation action');
+    }
+    return {ok:true};
+  });
+
   function presenter(r) {
     return {
       id:r.id, server, title:r.title, live:r.seq>0, saving:r.save,
@@ -146,7 +238,7 @@ export function configureStreams({
     requireCreator(user,session);
     expire();
     const r=[...rooms.values()].find(r=>r.encoder&&r.owner===user.id);
-    return {configured:!!configured,room:r?presenter(r):null};
+    return {configured:!!configured,settings:publicStreams(session),room:r?presenter(r):null};
   });
   route('PUT','/api/streams/:id/encoder',({params,body,req})=>{
     if(!configured||!matches(req.headers.authorization,'Bearer '+gateway))fail(403,'Invalid gateway');
@@ -184,6 +276,9 @@ export function configureStreams({
         fail(409, 'Your other stream is still active. End it first.');
     if (rooms.size >= 12) fail(503, 'All broadcast slots are in use');
     const encoder=body.encoder===true;
+    const rules=policy();
+    if(encoder?!rules.encoder:!rules.browser)fail(403,'This broadcast source is paused');
+    if(!rules.recording&&(body.save==='on'||body.save===true))fail(403,'Replay recording is paused');
     if(encoder&&!configured)fail(503,'No encoder server configured');
     const id = randomUUID();
     rooms.set(id, {
@@ -199,7 +294,7 @@ export function configureStreams({
       updated: Date.now(),
       seq: 0,
       segments: [],
-      chat: [],
+      chat: [], viewers:new Map(),
     });
     return encoder?presenter(rooms.get(id)):{id};
   });
@@ -246,18 +341,23 @@ export function configureStreams({
       const segment = after
         ? r.segments.find((s) => s.seq > after)
         : r.segments.at(-1);
-      return { segment, chat: r.chat };
+      const viewer=url.searchParams.get('viewer');
+      const now=Date.now();
+      for(const [key,t] of r.viewers)if(now-t>15000)r.viewers.delete(key);
+      if(viewer&&/^[a-f0-9-]{36}$/.test(viewer)&&r.viewers.size<10000)r.viewers.set(viewer,now);
+      return { segment, chat: r.chat, locked:!!r.locked, viewers:r.viewers.size };
     },
     publicRoute,
   );
   route('POST', '/api/streams/:id/chat', ({ params, user, body }) => {
     const r = find(params.id);
+    if(r.locked)fail(403,'Chat is paused by a moderator');
     limit('chat:' + user.id, 12, 30000);
     const text = String(body?.text || '')
       .trim()
       .slice(0, 280);
     if (!text) fail(400, 'Enter a message');
-    r.chat.push({ name: user.displayName, text });
+    r.chat.push({ id:randomUUID(), time:Date.now(), name: user.displayName, text });
     if (r.chat.length > 40) r.chat.shift();
     return { ok: true };
   });

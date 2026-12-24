@@ -29,6 +29,7 @@
 </head>
 <body>
 <header class="topnav">
+  <button id="openRail" aria-label="Creator sidebar" aria-controls="creatorRail">☰</button>
   <a class="brand" href="/store" data-link aria-label="Vibe-Games store">
     <img width="36" height="36" src="/favicon.svg" alt=""><span class="brand-word">Vibe Games</span>
   </a>
@@ -48,6 +49,11 @@
     <a class="me" href="/profile" data-link id="meChip"></a>
   </div>
 </header>
+<aside id="creatorRail" aria-label="Creator channels">
+  <div class="railHead"><b>For you</b><button id="railToggle" aria-controls="channelRows" aria-label="Collapse channels">⇤</button></div>
+  <div id="channelRows"></div>
+</aside>
+<button id="railShade" aria-label="Close sidebar"></button>
 <main id="view" tabindex="-1"></main>
 <footer class="site-footer">
   <div class="page site-footer-in">

@@ -122,6 +122,9 @@ try {
     (await api('GET', g + 'reviews?edition=demo')).mine.text,
     'Demo feedback',
   );
+  const demos=await api('GET','admin/reviews?edition=demo');
+  assert.equal(demos.rows[0].text,'Demo feedback');
+  assert.ok(!(await api('GET','admin/reviews?edition=full')).rows.some(r=>r.edition==='demo'));
   await api('DELETE', g + 'review?edition=demo');
   assert.equal((await api('GET', g + 'reviews')).mine.text, 'Original review');
   await other('POST', 'streams', { title: 'Example' }, 401);
@@ -130,6 +133,16 @@ try {
     email: 'other@example.com',
   });
   await other('PUT', g + 'review?edition=demo', { up: true }, 403);
+  const policy=(await api('GET','admin/streams')).policy;
+  const saveSettings=patch=>api('PUT','admin/streams/settings',{...policy,...patch});
+  await saveSettings({browser:false,recording:false,audience:'off'});
+  await api('POST','streams',{title:'Disabled'},403);
+  assert.equal((await api('GET','streams?directory=1')).settings.previews,false);
+  await saveSettings({recording:false,lead:'preview-1'});
+  await api('POST','streams',{title:'Disabled replay',save:true},403);
+  await saveSettings({lead:'preview-1'});
+  await api('PUT','channels/preview-0/follow',{enabled:true});
+  assert.ok((await api('GET','channels')).find(c=>c.id==='preview-0').following);
   const { id } = await api('POST', 'streams', { title: 'Live build' });
   await other(
     'PUT',
@@ -145,7 +158,17 @@ try {
   const result = await api('GET', 'streams/' + id);
   assert.equal(result.chat[0].text, 'hello');
   assert.equal(result.segment.seq, 1);
-  await api('DELETE', 'streams/' + id);
+  const cmd=(action,extra={})=>api('POST','admin/streams/'+id,{action,...extra});
+  await cmd('feature');
+  assert.ok((await api('GET','admin/streams')).sessions[0].featured);
+  await cmd('lock');
+  await other('POST','streams/'+id+'/chat',{text:'blocked'},403);
+  await cmd('removeMessage',{message:result.chat[0].id});
+  assert.equal((await api('GET','streams/'+id)).chat.length,0);
+  await cmd('unlock');
+  await cmd('stop');
+  const offlineCreator=(await other('GET','channels')).find(c=>c.id===before.user.id);
+  assert.ok(offlineCreator.following&&!offlineCreator.live);
   assert.equal((await other('GET', 'streams')).length, 0);
   assert.deepEqual(await other('GET','replays'),[]);
   const saved=await api('POST','streams',{title:'Recorded build',save:true});
@@ -157,7 +180,18 @@ try {
   assert.equal((await other('GET','replays'))[0].id,saved.id);
   assert.equal((await other('GET','replays/'+saved.id+'/1')).data,'AAAA');
   await other('DELETE','replays/'+saved.id,undefined,403);
+  await other('GET','admin/streams',undefined,403);
+  await other('GET','admin/reviews',undefined,403);
+  await other('PUT','admin/streams/settings',policy,403);
+  await other('POST','admin/streams/'+saved.id,{action:'hide'},403);
+  await api('POST','admin/login',{password:'test-admin-only'});
+  assert.equal((await api('GET','admin/streams')).policy.lead,'preview-1');
+  await api('POST','admin/streams/'+saved.id,{action:'hide'});
+  await other('GET','replays/'+saved.id+'/1',undefined,404);
+  await api('POST','admin/streams/'+saved.id,{action:'restore'});
+  assert.equal((await other('GET','replays'))[0].id,saved.id);
   await api('DELETE','replays/'+saved.id);
+  console.log('PASS admin permissions, review filters, moderation, settings and offline follows');
   assert.deepEqual(await other('GET','replays'),[]);
   console.log('PASS opt-in replay, restart, visibility and removal');
   console.log('PASS review separation, authenticated relay and chat');

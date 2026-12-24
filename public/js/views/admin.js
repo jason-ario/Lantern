@@ -1,3 +1,4 @@
+import {samples} from '../stream-samples.js';
 // Admin console (/admin): review queue, reports, games, orders & refunds,
 // accounts, creators, site settings and the email outbox.
 import { api } from '../api.js';
@@ -5,7 +6,7 @@ import { state, applyUserState, loadCatalog } from '../state.js';
 import { esc, toast, modal, date, ago, bytes, price, hours, vibeChips } from '../ui.js';
 import { go } from '../nav.js';
 
-const TABS = [['queue', 'Review queue'], ['reports', 'Reports'], ['games', 'Games'], ['orders', 'Orders & refunds'], ['accounts', 'Accounts'], ['creators', 'Creators'], ['settings', 'Settings'], ['outbox', 'Email outbox']];
+const TABS = [['queue', 'Review queue'], ['reports', 'Reports'], ['games', 'Games'], ['streams','Vibe Streaming'], ['reviews','Player reviews'], ['orders', 'Orders & refunds'], ['accounts', 'Accounts'], ['creators', 'Creators'], ['settings', 'Settings'], ['outbox', 'Email outbox']];
 const LISTING = { pending: 'Awaiting review', live: 'Live', rejected: 'Changes requested', removed: 'Taken down' };
 const listingPill = (l) => `<span class="lst lst-${esc(l)}">${esc(LISTING[l] ?? l)}</span>`;
 const REASONS = { broken: 'Doesn’t work', malware: 'Malware / suspicious', stolen: 'Stolen content', offensive: 'Offensive', misleading: 'Misleading store page', spam: 'Spam', other: 'Other' };
@@ -81,7 +82,7 @@ async function renderReports(el, status = 'open') {
   el.innerHTML = `<div class="adm-filter">${['open', 'resolved', 'dismissed', 'all'].map((s) => `<button data-st="${s}" class="${s === status ? 'on' : ''}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
     ${rows.map((r) => `<article class="adm-card slim">
       <div class="adm-main">
-        <h4>${r.type === 'game' ? 'Game' : 'Review'} · <a href="/app/${esc(r.game.id)}" data-link>${esc(r.game.title)}</a> <span class="lst lst-pending">${esc(REASONS[r.reason] ?? r.reason)}</span></h4>
+        <h4>${r.type === 'game' ? 'Game' : r.review?.edition==='demo'?'Demo review':'Full game review'} · <a href="/app/${esc(r.game.id)}" data-link>${esc(r.game.title)}</a> <span class="lst lst-pending">${esc(REASONS[r.reason] ?? r.reason)}</span></h4>
         <div class="muted small">${ago(r.createdAt)} · reported by ${esc(r.reporter?.name ?? 'guest')} · ${esc(r.status)}</div>
         ${r.details ? `<p>${esc(r.details)}</p>` : ''}
         ${r.review ? `<blockquote>${r.review.up ? '👍' : '👎'} ${esc(r.review.author ?? '')}: ${esc(r.review.text || '(no text)')}</blockquote>` : ''}
@@ -355,7 +356,126 @@ async function renderOutbox(el) {
   };
 }
 
-const RENDER = { queue: renderQueue, reports: renderReports, games: renderGames, orders: renderOrders, accounts: renderAccounts, creators: renderCreators, settings: renderSettings, outbox: renderOutbox };
+async function renderStreaming(el){
+  const data=await api.admin.streams();
+  const {policy:p,configured}=data;
+  const toggle=(key,text)=>`<label><input type="checkbox" name="${key}" ${p[key]?'checked':''}> ${text}</label>`;
+  const options=(pairs,value)=>pairs.map(([k,title])=>`<option value="${k}" ${value===k?'selected':''}>${esc(title)}</option>`).join('');
+  el.innerHTML=`<section class="streamAdmin">
+    <div class="adm-stats"><div class="adm-stat"><b id="liveTotal"></b>Live now</div><div class="adm-stat"><b id="waitTotal"></b>Connecting</div><div class="adm-stat"><b id="archiveTotal"></b>Replays</div><div class="adm-stat"><b id="bytesTotal"></b>Replay storage</div></div>
+    <form class="streamSettings">
+      <section class="panel"><h3>Broadcast access</h3>
+        ${toggle('browser','Screen sharing')}${toggle('encoder','OBS and streaming software')}${toggle('recording','Allow creators to save replays')}
+        <small>Encoder gateway ${configured?'configured':'not configured'}. Changes apply to new sessions.</small>
+      </section>
+      <section class="panel"><h3>Homepage previews</h3>
+        <label>Show sample streams<select name="audience">${options([['inherit','Use sample game setting'],['everyone','Everyone'],['admins','Admins only'],['off','Off']],p.audience)}</select></label>
+        <label>First preview<select name="lead">${options(samples.map(s=>[s.id,s.name]),p.lead)}</select></label>
+        <small>Live broadcasts take priority. With previews off, Featured Games leads when nobody is live.</small>
+      </section>
+      <button class="btn btn-play">Save settings</button><a data-link href="/store">View homepage →</a>
+    </form>
+    <div class="sec-h"><h2>Broadcasts</h2><button class="btn btn-sm" data-refresh>Refresh</button></div>
+    <div id="activeRooms"></div>
+    <h2>Recorded replays</h2><p class="muted">Replays expire after seven days. Hiding a replay keeps it until its original expiration date.</p>
+    <div id="archives"></div>
+  </section>`;
+  const form=el.querySelector('form');
+  let closed=false,busy=false;
+  function draw(d){
+    const q=s=>el.querySelector(s);
+    const n=d.sessions.filter(r=>r.live).length;
+    q('#liveTotal').textContent=n;
+    q('#waitTotal').textContent=d.sessions.length-n;
+    q('#archiveTotal').textContent=d.replays.length;
+    q('#bytesTotal').textContent=bytes(d.used)+' / '+bytes(d.maxBytes);
+    const action=(key,label,danger=false)=>`<button class="btn btn-sm ${danger?'btn-danger':'btn-ghost'}" data-command="${key}">${label}</button>`;
+    const open=new Set([...el.querySelectorAll('details[open]')].map(det=>det.closest('article').dataset.id));
+    const live=d.sessions.map(r=>`<article class="adm-card slim" data-id="${r.id}">
+      <div class="adm-main"><h4>${esc(r.title)} ${r.featured?'★ Featured':''}</h4><span>${esc(r.creator)} · ${r.encoder?'OBS / RTMP':'Browser'} · ${r.status}${r.saving?' · Recording':''}</span>
+      ${r.live?`<details ${open.has(r.id)?'open':''}><summary>Chat (${r.chat.length}) ${r.locked?'· Paused':''}</summary>
+        ${r.chat.map(m=>`<p><b>${esc(m.name)}</b> ${esc(m.text)} <button class="btn btn-sm" data-command="removeMessage" data-message="${m.id}">Remove</button></p>`).join('')}</details>`:''}</div>
+      <div class="adm-actions">${r.live?`<a class="btn btn-sm" data-link href="/watch/${r.id}">Watch</a>${action(r.featured?'unfeature':'feature',r.featured?'Unfeature':'Feature first')}${action(r.locked?'unlock':'lock',r.locked?'Resume chat':'Pause chat')}`:''}
+        ${action('stop',r.live?'End stream':r.encoder?'Revoke key':'Cancel session',true)}</div></article>`).join('');
+    const past=d.replays.map(r=>`<article class="adm-card slim" data-id="${r.id}"><div class="adm-main"><h4>${esc(r.title)}</h4>
+      ${esc(r.creator)} · ${r.hidden?'Hidden':r.visible?'Public':'Unavailable'} · ${bytes(r.bytes)} · Expires ${date(new Date(r.expires).toISOString())}</div>
+      <div class="adm-actions">${r.visible?`<a class="btn btn-sm" data-link href="/watch/replay-${r.id}">Watch</a>`:''}
+      ${action(r.hidden?'restore':'hide',r.hidden?'Restore':'Hide')}${action('delete','Delete',true)}</div></article>`).join('');
+    q('#activeRooms').innerHTML=live||'<p class="muted">No active broadcasts or pending keys.</p>';
+    q('#archives').innerHTML=past||'<p class="muted">No saved replays.</p>';
+  }
+  draw(data);
+  async function refresh(){
+    if(closed||busy)return;
+    busy=true;
+    try{const d=await api.admin.streams();if(!closed)draw(d)}
+    catch(e){toast(esc(e.message))}
+    finally{busy=false}
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const f=form.elements;
+    const btn=form.querySelector('button');
+    btn.disabled=true;
+    try{
+      applyUserState(await api.admin.streamSettings({browser:f.browser.checked,encoder:f.encoder.checked,recording:f.recording.checked,audience:f.audience.value,lead:f.lead.value}));
+      toast('Streaming settings saved',{kind:'ok'});
+    }catch(err){toast(esc(err.message))}
+    finally{btn.disabled=false}
+  };
+  el.onclick=async e=>{
+    if(e.target.closest('[data-refresh]'))return refresh();
+    const btn=e.target.closest('[data-command]');
+    if(!btn)return;
+    const id=btn.closest('article').dataset.id,cmd=btn.dataset.command;
+    if(cmd==='stop'&&!confirm('End this session, revoke its key and discard any recording in progress?'))return;
+    if(cmd==='delete'&&!confirm('Permanently delete this replay?'))return;
+    btn.disabled=true;
+    try{
+      if(cmd==='delete')await api.streams.removeReplay(id);
+      else await api.admin.moderateStream(id,cmd,btn.dataset.message);
+      await refresh();
+    }catch(err){toast(esc(err.message))}
+    finally{btn.disabled=false}
+  };
+  const interval=setInterval(()=>{if(!document.hidden&&!el.querySelector('details[open]'))refresh()},10000);
+  return ()=>{closed=true;clearInterval(interval)};
+}
+
+async function renderPlayerReviews(el){
+  el.innerHTML=`<form class="reviewSearch"><select aria-label="Review edition" name="edition"><option value="">All editions</option><option value="demo">Demo</option><option value="full">Full game</option></select>
+    <input type="search" name="q" aria-label="Find player reviews" placeholder="Game, player or review"><button class="btn btn-play">Search</button></form><div id="reviewResults"></div>`;
+  const form=el.querySelector('form'),results=el.querySelector('#reviewResults');
+  let offset=0,ticket=0;
+  async function load(){
+    const n=++ticket;
+    try{
+      const {rows,total}=await api.admin.reviews(form.elements.edition.value,form.elements.q.value,offset);
+      if(n!==ticket)return;
+      if(!rows.length&&offset){offset=0;return load()}
+      results.innerHTML=`<p>${total} player reviews</p>${rows.map(r=>`<article class="adm-card slim"><div class="adm-main">
+        <h4><a data-link href="/app/${encodeURIComponent(r.game)}">${esc(r.title)}</a> · ${r.edition==='demo'?'Demo':'Full game'}</h4>
+        <small>${esc(r.name)} · ${date(r.date)} · ${r.up?'Recommended':'Not recommended'}</small>
+        <p>${esc(r.text||'No written comment')}</p></div>
+        <button class="btn btn-sm btn-danger" data-remove="${esc(r.id)}">Remove review</button></article>`).join('')}
+        ${offset?'<button class="btn" data-page="-30">Previous</button>':''}${offset+30<total?'<button class="btn" data-page="30">Next</button>':''}`;
+    }catch(e){toast(esc(e.message))}
+  }
+  form.onsubmit=e=>{e.preventDefault();offset=0;load()};
+  form.elements.edition.onchange=()=>form.requestSubmit();
+  results.onclick=async e=>{
+    const {page,remove}=e.target.dataset;
+    if(page){offset+=Number(page);return load()}
+    if(remove&&confirm('Permanently remove this review?')){
+      try{await api.reviews.moderate(remove);await loadCatalog();await load()}
+      catch(err){toast(esc(err.message))}
+    }
+  };
+  await load();
+}
+
+
+const RENDER = { streams:renderStreaming, reviews:renderPlayerReviews, queue: renderQueue, reports: renderReports, games: renderGames, orders: renderOrders, accounts: renderAccounts, creators: renderCreators, settings: renderSettings, outbox: renderOutbox };
 
 export async function render(root, _, query) {
   if (!state.creator?.admin) {
@@ -381,6 +501,6 @@ export async function render(root, _, query) {
       <ul>${s.missingFiles.map((m) => `<li><a href="/app/${esc(m.id)}" data-link><b>${esc(m.title)}</b></a>: ${esc(m.missing.join(', '))}</li>`).join('')}</ul>`;
     root.querySelector('.adm-tabs')?.before(box);
   }).catch(() => {});
-  try { await RENDER[tab](el); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+  try { return await RENDER[tab](el); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
   return null;
 }

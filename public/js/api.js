@@ -62,6 +62,9 @@ const enc = encodeURIComponent;
 
 export const api = {
   streams:{
+    channels:()=>request('GET','/api/channels'),
+    followChannel:(id,enabled)=>request('PUT','/api/channels/'+enc(id)+'/follow',{enabled}),
+    directory:()=>request('GET','/api/streams?directory=1'),
     encoder:()=>request('GET','/api/encoder'),
     replays:()=>request('GET','/api/replays'),
     part:(id,n)=>request('GET','/api/replays/'+enc(id)+'/'+n),
@@ -70,7 +73,7 @@ export const api = {
     follow:(id,enabled)=>request('PUT','/api/streams/'+enc(id)+'/follow',{enabled}),
     start:form=>request('POST','/api/streams',form),
     send:(id,body)=>request('PUT','/api/streams/'+enc(id),body),
-    poll:(id,n)=>request('GET','/api/streams/'+enc(id)+'?after='+n),
+    poll:(id,n,viewer='')=>request('GET','/api/streams/'+enc(id)+'?after='+n+(viewer?'&viewer='+enc(viewer):'')),
     stop:id=>request('DELETE','/api/streams/'+enc(id),undefined,{keepalive:true}),
     chat:(id,text)=>request('POST','/api/streams/'+enc(id)+'/chat',{text}),
   },
@@ -148,6 +151,10 @@ export const api = {
     resetProgress: () => request('POST', '/api/me/reset'),
   },
   admin: {
+    streams:()=>request('GET','/api/admin/streams'),
+    streamSettings:body=>request('PUT','/api/admin/streams/settings',body),
+    moderateStream:(id,action,message)=>request('POST','/api/admin/streams/'+enc(id),{action,message}),
+    reviews:(edition,q,offset)=>request('GET','/api/admin/reviews?'+new URLSearchParams({edition,q,offset})),
     login: (password) => request('POST', '/api/admin/login', { password }),
     logout: () => request('POST', '/api/admin/logout'),
     resetSite: () => request('POST', '/api/admin/reset'),

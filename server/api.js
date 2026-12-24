@@ -1,3 +1,4 @@
+import { samples } from '../public/js/stream-samples.js';
 import { configureStreams } from './streams.js';
 // PLATFORM SERVICES (REST API)
 // Handlers are grouped by the service they'd become in production:
@@ -227,7 +228,7 @@ function userState(user, session) {
     user: null,
     features: siteFeatures(),
     creator: { admin: false, creator: false, canPublish: false, blocker: 'account', devOpen: ADMIN_OPEN, passwordLogin: !!ADMIN_PASSWORD, agreementVersion: null },
-    site: { demoContent: demoMode(), demoVisible: demoVisible(session) },
+    site: { demoContent: demoMode(), demoVisible: demoVisible(session), streams: publicStreams(session) },
     owned: [], wishlist: [],
   };
   return {
@@ -237,7 +238,7 @@ function userState(user, session) {
       admin: isAdmin(session), creator: isCreator(user), canPublish: !publishBlocker(user, session), blocker: publishBlocker(user, session),
       devOpen: ADMIN_OPEN, passwordLogin: !!ADMIN_PASSWORD, agreementVersion: user.creator?.agreementVersion ?? null,
     },
-    site: { demoContent: demoMode(), demoVisible: demoVisible(session) },
+    site: { demoContent: demoMode(), demoVisible: demoVisible(session), streams: publicStreams(session) },
     owned: db.filter('ownerships', (o) => o.userId === user.id && !hiddenGame(db.get('games', o.gameId))).map((o) => o.gameId),
     wishlist: db.filter('wishlists', (w) => w.userId === user.id && storeListed(db.get('games', w.gameId))).map((w) => w.gameId),
   };
@@ -249,7 +250,45 @@ const route = (method, pattern, handler, opts = {}) => routes.push({ method, re:
 // Routes a signed-out visitor may call (user is null inside them). Everything else answers 401.
 const PUBLIC = { public: true };
 
-configureStreams({route,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,
+function streamPolicy(){
+  return {
+    browser:getSetting('streamBrowser',true),
+    encoder:getSetting('streamEncoder',true),
+    recording:getSetting('streamRecording',true),
+    audience:getSetting('streamAudience','inherit'),
+    lead:getSetting('streamLead',samples[0].id)
+  };
+}
+function publicStreams(session){
+  const {browser,encoder,recording,audience,lead}=streamPolicy();
+  const mode=audience==='inherit'?demoMode():audience;
+  return {browser,encoder,recording,lead,previews:mode==='everyone'||(mode==='admins'&&isAdmin(session))};
+}
+route('PUT','/api/admin/streams/settings',({session,body,user})=>{
+  requireAdmin(session);
+  if(!body||!['browser','encoder','recording'].every(k=>typeof body[k]==='boolean')||
+    !['inherit',...DEMO_CONTENT_MODES].includes(body.audience)||!samples.some(s=>s.id===body.lead))
+    fail(400,'Invalid streaming settings');
+  for(const key of ['browser','encoder','recording','audience','lead'])
+    setSetting('stream'+key[0].toUpperCase()+key.slice(1),body[key]);
+  return userState(user,session);
+});
+route('GET','/api/admin/reviews',({session,url})=>{
+  requireAdmin(session);
+  const edition=url.searchParams.get('edition');
+  const q=(url.searchParams.get('q')||'').trim().toLowerCase();
+  const offset=Math.max(0,parseInt(url.searchParams.get('offset'),10)||0);
+  const all=db.filter('reviews',r=>!r.demo&&(!edition||edition===(r.edition||'full')))
+    .map(r=>({id:r.id,edition:r.edition||'full',game:r.gameId,title:db.get('games',r.gameId)?.title||r.gameId,
+      name:db.get('users',r.userId)?.displayName||r.authorName||'Player',text:r.text,up:r.up,date:r.updatedAt||r.createdAt}))
+    .filter(r=>!q||[r.name,r.title,r.text].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>b.date.localeCompare(a.date));
+  return {total:all.length,rows:all.slice(offset,offset+30)};
+});
+
+configureStreams({route,requireAdmin,samples,
+  catalog:()=>db.all('games').filter(storeListed),
+  studioName:id=>db.get('developers',id)?.name,policy:streamPolicy,publicStreams,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,
   listed(id){const g=db.get('games',id);return storeListed(g)?g:null},
   userById:id=>db.get('users',id),
   setFollows:(user,ids)=>db.update(user,{followedCreators:ids})
@@ -1530,7 +1569,7 @@ route('GET', '/api/admin/reports', ({ session, url }) => {
   const status = url.searchParams.get('status') ?? 'open';
   return db.filter('reports', (r) => status === 'all' || r.status === status).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200).map((r) => {
     const review = r.type === 'review' ? db.get('reviews', r.targetId) : null;
-    return { ...r, reporter: userBrief(r.userId), game: { id: r.gameId, title: db.get('games', r.gameId)?.title ?? r.gameId }, review: review ? { text: review.text, up: review.up, author: userBrief(review.userId)?.name ?? review.authorName } : null };
+    return { ...r, reporter: userBrief(r.userId), game: { id: r.gameId, title: db.get('games', r.gameId)?.title ?? r.gameId }, review: review ? { edition:review.edition||"full", text: review.text, up: review.up, author: userBrief(review.userId)?.name ?? review.authorName } : null };
   });
 });
 route('POST', '/api/admin/reports/:id/resolve', ({ user, session, params, body }) => {

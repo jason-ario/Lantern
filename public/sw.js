@@ -77,6 +77,12 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // Local previews change between reloads. Keep the offline fallback.
+  if (['localhost','127.0.0.1'].includes(url.hostname) && /^\/(js|css)\//.test(url.pathname)) {
+    e.respondWith(networkFirst(req, SHELL, 2500));
+    return;
+  }
+
   // Static shell, SDK, store media: stale-while-revalidate.
   // Videos (trailers) stream with Range requests straight from the network; never cached here.
   if (/\.(mp4|webm)$/i.test(url.pathname) || req.headers.has('range')) return;
