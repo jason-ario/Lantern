@@ -1372,9 +1372,7 @@ body,.store,.page{background-image:none}
 .primary a.active,.nav-publish.active{text-shadow:none}
 .topnav .onair{white-space:nowrap;letter-spacing:0;text-transform:none;border-radius:10px}
 .store-bar,.mobile-tabs{background:#141417f5}
-.vg-intro{margin:22px 0 28px;font-size:16px;font-weight:bold}
-.vg-intro a,.livePage a:not(.btn),.airRoom p+a,#feed p>a,.liveStatus,.chatLog b{color:var(--play)}
-.vg-intro a{margin-left:12px;font-size:14px}
+.livePage a:not(.btn),.airRoom p+a,#feed p>a,.liveStatus,.chatLog b{color:var(--play)}
 .store .sec-h h2,.livePage .sec-h h2{font:800 clamp(22px,2vw,30px)/1.2 var(--ui);letter-spacing:-.04em;text-transform:none}
 .airhero{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);background:var(--panel-2);align-items:center;overflow:hidden;border-radius:18px;margin:16px 0 32px}
 .airhero>video,.airhero>img,.airRoom video,.airForm~video{display:block;width:100%;aspect-ratio:16/9;background:black;object-fit:contain}
@@ -1403,7 +1401,6 @@ body,.store,.page{background-image:none}
 .airForm,.airForm~video{max-width:760px}
 #stopAir[hidden]{display:none}
 @media(max-width:1170px){.topnav{gap:8px;padding:0 12px}.topnav .primary a,.nav-publish{padding:0 5px;font-size:13px}.topnav .brand-word{font-size:19px}.airRoom{grid-template-columns:160px minmax(0,1fr)}.airChat{grid-column:2}.topnav .primary{overflow:auto}}
-@media(max-width:900px){.mobile-tabs{grid-template-columns:repeat(7,1fr);align-items:center}.mobile-tabs a{font-size:9px;letter-spacing:0}.airhero,.airRoom{grid-template-columns:100%}.airRoom>div:first-child{order:3}.airChat{grid-column:1}.airhero h1{font-size:29px}.topnav .onair{font-size:12px;padding:8px}.vg-intro a{display:block;margin:8px 0}}
 @media(max-width:560px){.topnav .onair{display:none}.mobile-tabs{overflow-x:auto;grid-template-columns:repeat(7,minmax(0,1fr))}.topnav .brand-word{font-size:16px}}
 .paths{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:30px 0}
 .paths a{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column}
@@ -1425,11 +1422,24 @@ body,.store,.page{background-image:none}
 .topnav .onair,.prem-side .btn{border-radius:10px;font:650 15px/1.48 var(--ui);letter-spacing:0;text-transform:none;padding:11px 17px}
 .topnav .onair svg{width:19px;height:19px}
 .page.store{width:min(92%,1380px);max-width:none;padding:28px 0 52px;font:16px/1.48 var(--ui)}
-.vg-intro{display:flex;gap:10px;align-items:center;font-weight:500;letter-spacing:-.015em;margin:0 0 20px;color:#d4d4dd}
-.vg-intro a{margin:0;font-size:inherit;color:inherit}
-.vg-intro a:hover{color:var(--play)}
-.vg-intro svg,.store .sec-h svg{width:19px;height:19px;color:var(--play);flex:none}
-.store .sec-h svg{width:27px;height:27px}
+.store-welcome {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:20px clamp(18px,2vw,32px);margin-bottom:24px;border-radius:14px;
+  border:1px solid #bafa5638;background:linear-gradient(112deg,#222d18,#16191c 64%,#1b1d24);
+}
+.store-welcome h1 {margin:0;font:750 clamp(22px,2vw,32px)/1.15 var(--ui);letter-spacing:-.04em;text-wrap:balance}
+.store-welcome h1 span {color:var(--play)}
+.store-welcome p {margin:7px 0 0;color:#c9caca;font-size:15px;line-height:1.4;text-wrap:pretty}
+.store-welcome a {display:flex;align-items:center;gap:9px;white-space:nowrap;color:var(--play);font-size:14px;font-weight:650;padding:8px 14px;border-radius:9px;border:1px solid #bafa5655}
+.store-welcome a:hover,.store-welcome a:focus-visible {background:var(--play);color:#111}
+.store-welcome a span {font-size:18px;line-height:1}
+@media(max-width:1050px){
+  .store-welcome {align-items:flex-start;flex-direction:column;gap:8px;padding:16px 18px;margin-bottom:16px}
+  .store-welcome p {font-size:14px}
+  .store-welcome a {border:0;padding:4px 0}
+  .store-welcome a:hover,.store-welcome a:focus-visible {background:none;color:white}
+}
+.store .sec-h svg{width:27px;height:27px;color:var(--play);flex:none}
 .store .sec-h{align-items:center;margin:34px 0 18px}
 .store .sec-h h2{font-weight:700;gap:12px;letter-spacing:-.045em}
 .store .sec-h h2:before{display:none}
@@ -1469,7 +1479,7 @@ body,.store,.page{background-image:none}
 @media(max-width:1360px){.topnav{padding-inline:2%;gap:1.5%}.topnav .primary{gap:13px}.topnav .primary a,.topnav .nav-publish{font-size:13px}.topnav .nav-right{gap:7px}.topnav .onair{padding:10px;font-size:13px}}
 @media(max-width:1140px){.topnav .nav-publish{display:none}.topnav .brand-word{font-size:20px}.topnav .primary{gap:10px}.topnav .nav-signup{display:none}}
 @media(max-width:960px){.airhero{grid-template-columns:1fr}.topnav .onair{font-size:0;gap:0}#feed .streamGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){:root{--nav-h:62px}.topnav .onair{font-size:13px;gap:6px}.vg-intro{font-size:14px}.store .sec-h h2{font-size:20px;gap:6px}.store .sec-h{gap:5px;margin:24px 0 14px}.steps button{width:27px;height:30px}.store .sec-h svg{width:20px}.store .sec-h>a{font-size:12px}.prem-side .btn{font-size:13px;padding:10px}.page.store{padding-top:18px}#feed .streamGrid{gap:14px}#feed .streamCard strong{font-size:10px;top:6px;left:6px;padding:3px 5px}#feed .streamCard b{font-size:15px}}
+@media(max-width:760px){:root{--nav-h:62px}.topnav .onair{font-size:13px;gap:6px}.store .sec-h h2{font-size:20px;gap:6px}.store .sec-h{gap:5px;margin:24px 0 14px}.steps button{width:27px;height:30px}.store .sec-h svg{width:20px}.store .sec-h>a{font-size:12px}.prem-side .btn{font-size:13px;padding:10px}.page.store{padding-top:18px}#feed .streamGrid{gap:14px}#feed .streamCard strong{font-size:10px;top:6px;left:6px;padding:3px 5px}#feed .streamCard b{font-size:15px}}
 @media(max-width:560px){.topnav .brand-word{font-size:18px}.topnav .onair{display:flex;font-size:0;gap:0}.store .sec-h h2{font-size:18px}.steps{gap:4px}}
 @media(max-width:900px){
  .mobile-tabs a{font-size:clamp(8px,2.35vw,11px);text-transform:none}
@@ -1477,7 +1487,6 @@ body,.store,.page{background-image:none}
 }
 
 /* Discover — Premiere */
-.store .vg-intro a{color:var(--play);font-size:14px;margin-left:10px}
 .prem {
   --lime:#bafa56;--muted:#a8a9b3;--edge:#303037;
   & a:hover{color:var(--lime)}
@@ -1880,7 +1889,6 @@ body,.store,.page{background-image:none}
     .steps .feat-arrow{width:29px;height:30px}
   }
 }
-@media(max-width:760px){.store .vg-intro a{display:block;margin:4px 0 0}.vg-intro svg{display:none}}
 
 .streamCard strong.past{background:#101013dc;color:#bafa56}
 .replayPlayer{max-width:1080px;margin-block:20px}

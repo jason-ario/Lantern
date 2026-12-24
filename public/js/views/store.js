@@ -112,11 +112,19 @@ export async function render(root) {
   };
   const rec = state.owned.size ? recommendations() : {games:[]};
   const topTags = [...new Set(state.games.map(g=>g.tags[0]).filter(Boolean))];
+  const welcomeBanner = `<section class="store-welcome" aria-labelledby="welcome-title">
+    <div>
+      <h1 id="welcome-title">A new way to <span>make, market, and sell</span> your game.</h1>
+      <p>Watch creators build games live, try their demos, and play the finished games.</p>
+    </div>
+    <a href="/creators" data-link>Explore creators <span aria-hidden="true">→</span></a>
+  </section>`;
   // Launch state: no games on the shelves yet (e.g. sample content hidden, nothing published).
   if (!released().length) {
     const soon = state.games.filter((g) => g.status === 'coming_soon');
     root.innerHTML = `${storeBar('home')}
     <div class="page store">
+      ${welcomeBanner}
       <div id="feed"></div><section class="vg-hero">
         <div>
           <span class="vg-hero-kicker"><i></i>The shelves are being stocked</span>
@@ -144,7 +152,7 @@ export async function render(root) {
   }
 
   root.innerHTML = `<div class="page store">
-    <div class="vg-intro">${codeIcon}<span><strong>Watch games take shape. Play them here.</strong> <a href="/creators" data-link>Make, promote and sell your own game →</a></span></div>
+    ${welcomeBanner}
     <div id="feed"></div>
     <div class="prem">
       <section aria-label="Featured Games">
