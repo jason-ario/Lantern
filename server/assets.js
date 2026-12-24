@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { S3_ENDPOINT, S3_BUCKET } from './config.js';
-import { storageEnabled, downloadUrl, hasObject, putFile } from './storage.js';
+import { storageEnabled, downloadUrl, hasObject, putFile, ensureLocal } from './storage.js';
 import { MIME } from './mime.js';
 
 const isR2 = /^https:\/\/[\w.-]+\.r2\.cloudflarestorage\.com\/?$/.test(S3_ENDPOINT);
@@ -23,7 +23,7 @@ const checks = new Map();
 
 // A one-byte request tests the actual signed URL, Range support and CORS
 // for opaque game frames. Share probes and retry pending backups shortly.
-async function probe(key, size, type) {
+async function probe(key, size, type, localMedia) {
   const url = downloadUrl(key);
   const response = await fetch(url, {
     headers: { Origin: 'null', Range: 'bytes=0-0' },
@@ -33,9 +33,19 @@ async function probe(key, size, type) {
   const h = response.headers;
   const range = /^bytes 0-0\/(\d+)$/.exec(h.get('content-range'));
   if (response.status !== 206 || !range || (size != null && Number(range[1]) !== size) ||
-      h.get('access-control-allow-origin') !== '*' ||
-      h.get('content-type')?.split(';')[0] !== type) return null;
-  return url;
+      h.get('access-control-allow-origin') !== '*') return null;
+  const actual = h.get('content-type')?.split(';')[0];
+  if (actual === type) return url;
+  // Older uploads can exist only in R2 after a redeploy. The startup
+  // backfill can't see those files. Repair the type once on first access.
+  if (localMedia && (!actual || actual.endsWith('/octet-stream'))) {
+    const restored = await ensureLocal(localMedia, key);
+    if (restored && fs.statSync(localMedia).size === Number(range[1])) {
+      await putFile(localMedia, key, type);
+      return probe(key, Number(range[1]), type);
+    }
+  }
+  return null;
 }
 
 export async function assetUrl(build, name) {
@@ -48,12 +58,12 @@ export async function assetUrl(build, name) {
   return checkedUrl(`packages/${build.packagePath}/${name}`, file.size, MIME[ext] ?? 'application/octet-stream');
 }
 
-function checkedUrl(key, size, type) {
+function checkedUrl(key, size, type, localMedia) {
   const cached = checks.get(key);
   if (cached && cached.until > Date.now()) return cached.result;
   if (checks.size >= 4096) checks.delete(checks.keys().next().value);
   const check = { until: Date.now() + 300000 };
-  check.result = probe(key, size, type)
+  check.result = probe(key, size, type, localMedia)
     .catch(() => null).then(url => {
       if (!url) check.until = Date.now() + 30000;
       return url;
@@ -80,7 +90,7 @@ export async function mediaUrl(urlPath, file) {
   const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
   if (urlPath.startsWith('/user-media/')) {
     // The router has already matched this exact URL against the game's media.
-    return checkedUrl(`media/${urlPath.slice('/user-media/'.length)}`, size, MIME[ext]);
+    return checkedUrl(`media/${urlPath.slice('/user-media/'.length)}`, size, MIME[ext], file);
   }
   if (!size || !/^\/(?:media\/[\w-]+|premiere)\/[\w.-]+$/.test(urlPath)) return null;
   if (!bundled.has(file)) {

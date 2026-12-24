@@ -85,16 +85,11 @@ export async function putFile(localFile, key, contentType) {
   return true;
 }
 
-export async function hasObject(key, localMedia) {
+export async function hasObject(key) {
   if (!storageEnabled()) return false;
   const res = await s3('HEAD', key);
   if (res.status === 404 || res.status === 403) return false;
   if (!res.ok) throw new Error(`Storage check failed (${res.status}) for ${key}`);
-  // Legacy media was backed up as octet-stream. Refresh only that metadata
-  // case from the same-size local source so browsers can play it directly.
-  if (localMedia && res.headers.get('content-type') === 'application/octet-stream' &&
-      Number(res.headers.get('content-length')) === fs.statSync(localMedia).size &&
-      MIME[path.extname(localMedia).toLowerCase()]) return false;
   return true;
 }
 
@@ -144,7 +139,7 @@ export async function backfillDir(localDir, prefix, { concurrency = 6 } = {}) {
       const key = `${prefix}/${path.relative(localDir, file).split(path.sep).join('/')}`;
       out.checked++;
       try {
-        if (await hasObject(key, prefix === 'media' ? file : null)) continue;
+        if (await hasObject(key)) continue;
         await putFile(file, key);
         out.uploaded++;
       } catch { out.failed++; }

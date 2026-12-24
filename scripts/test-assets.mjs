@@ -112,6 +112,10 @@ try {
   const { trailer } = await upload.json();
   const cover = '/user-media/asset-test/cover.jpg';
   const shot = '/user-media/asset-test/shot1.jpg';
+  // Simulate a legacy screenshot restored from a bucket on an empty disk.
+  const legacy = '/private/media/asset-test/shot1.jpg';
+  files.get(legacy).type = 'application/octet-stream';
+  fs.unlinkSync(path.join(tmp, 'data/media/asset-test/shot1.jpg'));
   for (const [file, type] of [[cover, 'image/jpeg'], [shot, 'image/jpeg'], [trailer, 'video/mp4'],
     ['/premiere/trailer.mp4', 'video/mp4'], ['/premiere/art.jpg', 'image/jpeg'], ['/media/ashfall/cover.svg', 'image/svg+xml']]) {
     const r = await fetch(base + file, { headers: { Range: 'bytes=1-8' } });
@@ -121,6 +125,8 @@ try {
     assert.equal(r.status, 206);
     assert.equal((await r.arrayBuffer()).byteLength, 8);
   }
+  assert.equal(files.get(legacy).type, 'image/jpeg');
+  assert.equal(files.get(legacy).data.toString('base64'), image.split(',')[1]);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.reload();
   const loaded = await page.evaluate(async paths => Promise.all(paths.map(async p => {
