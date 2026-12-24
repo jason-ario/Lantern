@@ -246,7 +246,7 @@ select:focus, input:focus, textarea:focus { outline: none; border-color: var(--h
 .crumbs a:hover { color: var(--text); }
 .gp-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .gp-head h1 { font: 600 38px/1.05 var(--display); letter-spacing: .01em; text-shadow: 0 2px 20px #000; }
-.gp-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; background: #0a0614b3; padding: 0; }
+.gp-top { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 16px; background: #0a0614b3; padding: 0; }
 .gp-stage { aspect-ratio: 16/9; background-size: cover; background-position: center; background-color: #000; display: flex; align-items: flex-end; padding: 28px; }
 .gp-thumbs { display: grid; grid-auto-flow: column; grid-auto-columns: 128px; gap: 6px; margin-top: 6px; overflow-x: auto; padding-bottom: 4px; }
 .gp-thumbs button { aspect-ratio: 16/9; border: 2px solid transparent; background-size: cover; background-position: center; opacity: .6; padding: 0; }
@@ -260,7 +260,7 @@ select:focus, input:focus, textarea:focus { outline: none; border-color: var(--h
 .gp-facts a { color: var(--hot-2); }
 .gp-tags-label { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .gp-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.gp-body { display: grid; grid-template-columns: 1fr 300px; gap: 24px; margin-top: 24px; }
+.gp-body { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 24px; margin-top: 24px; }
 .buy-box { position: relative; background: linear-gradient(90deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); padding: 16px 18px; margin-bottom: 12px; }
 .buy-box.demo-box { border-color: #2de2ff55; background: linear-gradient(90deg, #12251a, var(--panel)); }
 .buy-box.owned-box { border-color: #2de2ff55; }
