@@ -158,7 +158,7 @@ try {
   const noVideo = await b.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } }); const nv = await noVideo.newPage();
   const slot = async () => {
     await nv.goto(`${BASE}/store`); await nv.waitForSelector(`#featMain[href="/app/${gid}"]`);
-    return nv.evaluate(() => { const m = document.querySelector('#featMain'); return { bg: m.style.backgroundImage, text: m.textContent.trim(), label: m.getAttribute('aria-label'), side: document.querySelector('.fs-title').textContent, desc: document.querySelector('.fs-desc').textContent }; });
+    return nv.evaluate(() => { const m = document.querySelector('#featMain'); return { bg: m.style.backgroundImage, text: m.textContent.trim(), label: m.getAttribute('aria-label'), side: document.querySelector('#featSide h2').textContent, desc: document.querySelector('#featSide p').textContent }; });
   };
   const heroUrl = (await api('GET', `/api/games/${gid}`)).body.media.hero;
   const plain = await slot();

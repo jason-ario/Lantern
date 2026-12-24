@@ -12,7 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), 'vg-upgrade-')),
   origin = 'http://127.0.0.1:' + port;
 mkdirSync(base);
 let server;
-async function start(cwd) {
+async function start(cwd, locked = false) {
   server = spawn(process.execPath, ['server/index.js'], {
     cwd,
     env: {
@@ -20,7 +20,7 @@ async function start(cwd) {
       PORT: port,
       DATA_DIR: join(dir, 'data'),
       DEMO_CONTENT: 'everyone',
-      SAMPLE_PRICES: '1',
+      SAMPLE_PRICES: '1', ADMIN_PASSWORD: locked ? 'test-admin-only' : '', REQUIRE_APPROVAL: '0',
     },
     stdio: 'inherit',
   });
@@ -147,6 +147,19 @@ try {
   assert.equal(result.segment.seq, 1);
   await api('DELETE', 'streams/' + id);
   assert.equal((await other('GET', 'streams')).length, 0);
+  assert.deepEqual(await other('GET','replays'),[]);
+  const saved=await api('POST','streams',{title:'Recorded build',save:true});
+  await api('PUT','streams/'+saved.id,{type:'video/webm',data:'AAAA'});
+  assert.deepEqual(await other('GET','replays'),[]);
+  await api('DELETE','streams/'+saved.id);
+  await stop();
+  await start(process.cwd(), true);
+  assert.equal((await other('GET','replays'))[0].id,saved.id);
+  assert.equal((await other('GET','replays/'+saved.id+'/1')).data,'AAAA');
+  await other('DELETE','replays/'+saved.id,undefined,403);
+  await api('DELETE','replays/'+saved.id);
+  assert.deepEqual(await other('GET','replays'),[]);
+  console.log('PASS opt-in replay, restart, visibility and removal');
   console.log('PASS review separation, authenticated relay and chat');
 } finally {
   await stop();

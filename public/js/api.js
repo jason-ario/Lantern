@@ -62,6 +62,9 @@ const enc = encodeURIComponent;
 
 export const api = {
   streams:{
+    replays:()=>request('GET','/api/replays'),
+    part:(id,n)=>request('GET','/api/replays/'+enc(id)+'/'+n),
+    removeReplay:id=>request('DELETE','/api/replays/'+enc(id)),
     list:()=>request('GET','/api/streams'),
     follow:(id,enabled)=>request('PUT','/api/streams/'+enc(id)+'/follow',{enabled}),
     start:form=>request('POST','/api/streams',form),

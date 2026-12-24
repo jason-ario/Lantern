@@ -71,7 +71,7 @@ try {
   check('The ad is labelled', await page.locator('.ad-label').isVisible());
   if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.locator('.ad-slot').scrollIntoViewIfNeeded(); await wait(600); await page.screenshot({ path: path.join(shots, 'store-ad.png') }); await page.evaluate(() => window.scrollTo(0, 0)); await wait(300); await page.screenshot({ path: path.join(shots, 'store-top.png') }); }
   await mark();
-  await page.evaluate(() => document.querySelector('.store-bar a[href="/search?sort=new"]').click());
+  await page.evaluate(() => document.querySelector('.heading a[href="/search?sort=new"]').click());
   await page.waitForSelector('.search .ad-slot ins[data-ad-status="filled"]');
   check('Store → search stays in the app and gets its own ad', await same());
   await page.evaluate(() => document.querySelector('.result').click());
@@ -90,7 +90,7 @@ try {
   check('Back button reaches the ad-free game page', await page.evaluate(() => !window.adsbygoogle && document.querySelector('meta[name="vibe-ads"]').content === 'off'));
 
   // Offline: from an ad page into a downloaded game
-  await page.goto(`${A}/store`); await page.waitForSelector('.airhero');
+  await page.goto(`${A}/store`); await page.waitForSelector('#featMain');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(async () => { const m = await import('/js/offline/packages.js'); await m.install('voidrunner'); });
   check('Cached offline shell has no ads', await page.evaluate(async () => { const k = (await caches.keys()).find((x) => x.startsWith('vibe-shell-')); const r = await (await caches.open(k)).match('/'); return !!r && !(await r.text()).includes('adsbygoogle.js') && !r.headers.get('content-security-policy').includes('strict-dynamic'); }));
@@ -103,7 +103,7 @@ try {
   await ctx.setOffline(false);
 
   await api('POST', '/api/admin/login', { password: 'admin-pass' });
-  await page.goto(`${A}/store`); await page.waitForSelector('.airhero');
+  await page.goto(`${A}/store`); await page.waitForSelector('#featMain');
   const admin = await page.evaluate(async () => (await (await fetch('/api/state', { headers: { 'X-Vibe-Client': 'platform' } })).json()).creator.admin);
   check('Admins see no ads', admin === true && (await page.locator('.ad-slot').count()) === 0, `admin=${admin}`);
   const real = errors.filter((e) => !/Failed to fetch|offline/i.test(e));

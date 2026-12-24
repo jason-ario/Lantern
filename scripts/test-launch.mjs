@@ -276,7 +276,7 @@ try {
   await admin.page.waitForSelector(`[data-g="${gid}"][data-act="feature"]`);
   await late.page.goto(`${BASE}/store`);
   await late.page.waitForSelector('.tabs button.on');
-  check('With nothing featured the carousel is hidden and the store still works', (await late.page.$('#feat')) === null && (await late.page.$$('#tabList .list-row')).length > 0 && late.errors.length === 0, late.errors.join(' | '));
+  check('With no pins the carousel falls back to released games', (await late.page.getAttribute('#featMain', 'href')) === `/app/${gid}` && (await late.page.$$('#tabList .list-row')).length > 0 && late.errors.length === 0, late.errors.join(' | '));
   check('…and stop featuring it', !(await admin.api('GET', '/api/admin/games')).body.find((x) => x.id === gid).pinned && admin.errors.length === 0, admin.errors.join(' | '));
   check('Approval emails the creator', !!(await lastMailTo('maker@example.com', /is live/)));
 

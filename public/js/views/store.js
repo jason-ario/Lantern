@@ -1,7 +1,7 @@
-import {mountFeed} from './streams.js';
-import { state, released, shelf, byDiscovery } from '../state.js';
-import { esc, logo, capsule, cover, price, priceTag, ratingLabel, tagChips, date, icons, rankBadges, compact, vibeTime, genreTags, bytes, $, $$ } from '../ui.js';
-import { TOOL_BY_ID } from '../vibe.js';
+import {mountFeed,mountReplays,signal} from './streams.js';
+import { api } from '../api.js';
+import { state, released, shelf } from '../state.js';
+import { esc, capsule, price, ratingLabel, date, icons, $, $$ } from '../ui.js';
 import { go } from '../nav.js';
 import { adSlot, fillAds } from '../ads.js';
 
@@ -39,40 +39,69 @@ function recommendations() {
   return { basis, games: scored.slice(0, 4).map((x) => x.g) };
 }
 
-function listRow(g) {
-  const r = ratingLabel(g.rating);
-  return `<a class="list-row" href="/app/${esc(g.id)}" data-link data-preview="${esc(g.id)}">
-    <div class="lr-art" style="background-image:url('${esc(g.media.header)}')"></div>
-    <div class="lr-body">
-      <div class="lr-title">${esc(g.title)}</div>
-      <div class="lr-tags">${genreTags(g.tags, 4)}</div>
-      <div class="lr-sub">${g.status === 'coming_soon' ? `Releases ${date(g.releaseDate)}` : `<span class="${r.cls}">${r.label}</span>`}${g.demo ? ' · <span class="demo-inline">Instant demo</span>' : ''} ${rankBadges(g, 1)}</div>
-    </div>
-    <div class="lr-price">${priceTag(g, { compact: true })}</div>
-  </a>`;
+const pad = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h4m-2-2v4m7-1h.01M18 11h.01M7 6h10c3 0 4 3 5 10 .5 4-2 5-5 2l-2-2H9l-2 2c-3 3-5.5 2-5-2C3 9 4 6 7 6Z"/></svg>';
+const codeIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg>';
+const cost = g => state.owned.has(g.id) ? 'Owned' : price(g.priceCents);
+const tags = g => `<div class="tags">${g.tags.slice(0,4).map(t=>`<span><a data-link href="/search?tag=${encodeURIComponent(t)}">${esc(t)}</a></span>`).join('')}</div>`;
+
+function freshCard(g,i) {
+  return `<div class="fresh"><a href="/app/${esc(g.id)}" data-link>
+    <div class="cover"><img loading="lazy" alt="" src="${esc(g.media.header)}"><strong>${g.demo?'▶ Instant demo':i<3?'NEW':cost(g)}</strong></div>
+    <div class="line"><h3>${esc(g.title)}</h3><b>${cost(g)}</b></div></a>${tags(g)}</div>`;
+}
+function listRow(g,i) {
+  return `<button class="list-row chartRow" data-preview="${esc(g.id)}" aria-pressed="false">
+    <small>${i+1}</small><span class="thumb"><img loading="lazy" src="${esc(g.media.header)}" alt=""></span>
+    <span>${esc(g.title)}<small>${esc(g.tags.slice(0,4).join(', '))}</small>
+    <small>${g.status==='coming_soon'?'Releases '+date(g.releaseDate):ratingLabel(g.rating).label}${g.demo?' · Instant demo':''}</small></span>
+    <b>${cost(g)}</b></button>`;
+}
+function details(panel,g,player,onShot) {
+  const shots=g.media.screenshots.slice(0,4);
+  panel.innerHTML=`<h2><a data-link href="/app/${esc(g.id)}">${esc(g.title)}</a></h2>
+    ${shots.length?`<div class="stills">${shots.map((src,i)=>`<button aria-pressed="false"><img loading="lazy" alt="Screenshot ${i+1}" src="${esc(src)}"></button>`).join('')}</div>`:''}
+    <p>${esc(g.shortDescription)}</p>${tags(g)}
+    <small>Full game · ${ratingLabel(g.rating).label}<span></span></small>
+    <div class="actions"><a class="lime" href="/app/${esc(g.id)}" data-link>View game · ${cost(g)}</a>
+    ${g.demo?`<a class="plain" href="/play/${esc(g.id)}?demo=1" data-link>Instant demo</a>`:''}</div>`;
+  const summary=panel.querySelector('small');
+  Promise.all(['full',...(g.demo?['demo']:[])].map(e=>api.reviews.list(g.id,'',e))).then(([full,demo])=>{
+    if(!summary.isConnected)return;
+    if(demo)summary.querySelector('span').textContent='　Demo · '+ratingLabel(demo.rating).label;
+    const review=full.reviews[0]||demo?.reviews[0];
+    if(review){
+      const quote=document.createElement('blockquote');
+      quote.textContent=(full.reviews.length?'Full game':'Demo')+' · '+review.author.name+' · '+(review.up?'Recommended':'Not recommended')+'\n'+review.text;
+      summary.after(quote);
+    }
+  }).catch(()=>{});
+  let selected=-1;
+  const buttons=panel.querySelectorAll('.stills button');
+  buttons.forEach((b,i)=>b.onclick=()=>{
+    selected=selected===i?-1:i;
+    buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',String(j===selected)));
+    player.querySelector('.chosenShot')?.remove();
+    const video=player.querySelector('video');
+    if(selected!==-1){
+      const img=new Image();
+      img.src=shots[selected]; img.alt=g.title+' gameplay'; img.className='chosenShot';
+      player.append(img);
+      video?.pause();
+    }else video?.play().catch(()=>{});
+    onShot?.(selected!==-1);
+  });
 }
 
-function preview(g) {
-  if (!g) return '';
-  const r = ratingLabel(g.rating);
-  return `<div class="pv-title">${esc(g.title)}</div>
-    <div class="pv-meta"><span class="${r.cls}">${r.label}</span>${g.rating ? ` <span class="muted">(${g.rating.count.toLocaleString()})</span>` : ''}</div>
-    <div class="pv-tags">${g.tags.slice(0, 4).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-    ${g.media.trailer?`<video muted playsinline autoplay controls preload="metadata" src="${esc(g.media.trailer)}" style="width:100%"></video>`:''}
-    ${g.media.screenshots.slice(0, 4).map((s) => `<div class="pv-shot" style="background-image:url('${esc(s)}')"></div>`).join('')}`;
-}
 
 export async function render(root) {
-  // Shelves are algorithmic (see server/ranking.js), except Featured: only games an admin chose, hidden when there are none.
   const feat = shelf('featured').slice();
-  // Give a sample-only showroom a carousel without changing curated stores.
-  if (!feat.length && state.site.demoVisible && state.games.every(g => g.sample)) {
-    feat.push(...released().slice(0, 5));
+  const latest = released().sort((a,b)=>b.releaseDate.localeCompare(a.releaseDate));
+  if (!feat.length) {
+    const trailers = latest.filter(g=>g.media.trailer);
+    feat.push(...(trailers.length ? trailers : latest).slice(0,8));
   }
-  const fresh = shelf('new');
+  const fresh = shelf('new').length ? shelf('new') : latest;
   const trending = shelf('trending');
-  const gems = shelf('gems');
-  const free = shelf('free');
   const tabs = {
     trending: trending.length ? trending : fresh,
     top: shelf('top').slice(0, 8),
@@ -80,17 +109,14 @@ export async function render(root) {
     new: fresh.slice(0, 8),
     soon: state.games.filter((g) => g.status === 'coming_soon').sort((a, b) => a.releaseDate.localeCompare(b.releaseDate)),
   };
-  const rec = recommendations();
-  const topTags = state.tags.slice(0, 8);
-  const tools = state.tools.filter((t) => TOOL_BY_ID.has(t.id) && t.id !== 'other').slice(0, 8);
-  const quickest = released().filter((g) => g.vibe?.hours).sort((a, b) => a.vibe.hours - b.vibe.hours)[0];
-
+  const rec = state.owned.size ? recommendations() : {games:[]};
+  const topTags = [...new Set(state.games.map(g=>g.tags[0]).filter(Boolean))];
   // Launch state: no games on the shelves yet (e.g. sample content hidden, nothing published).
   if (!released().length) {
     const soon = state.games.filter((g) => g.status === 'coming_soon');
     root.innerHTML = `${storeBar('home')}
     <div class="page store">
-      <section class="vg-hero">
+      <div id="feed"></div><section class="vg-hero">
         <div>
           <span class="vg-hero-kicker"><i></i>The shelves are being stocked</span>
           <h1>Prompted into existence.<br><em>Playable in one&nbsp;click.</em></h1>
@@ -113,82 +139,53 @@ export async function render(root) {
       ${soon.length ? `<section class="block"><div class="sec-h"><h2>Still cooking</h2></div><div class="capsule-grid">${soon.slice(0, 8).map((g) => capsule(g)).join('')}</div></section>` : ''}
     </div>`;
     bindStoreBar(root);
-    return null;
+    return mountFeed(root.querySelector("#feed"));
   }
 
   root.innerHTML = `<div class="page store">
-    <div class="vg-intro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg><span><strong>Watch games take shape. Play them here.</strong> <a href="/creators" data-link>Make, promote and sell your own game →</a></span></div>
+    <div class="vg-intro">${codeIcon}<span><strong>Watch games take shape. Play them here.</strong> <a href="/creators" data-link>Make, promote and sell your own game →</a></span></div>
     <div id="feed"></div>
-    ${storeBar('home')}
-    ${feat.length ? `<section class="block">
-      <div class="sec-h"><h2>Featured Games</h2><span class="sec-note">Hand-picked by Vibe Games</span></div>
-      <div class="feat" id="feat">
-        <a class="feat-main" id="featMain" href="#" data-link></a>
-        <button class="feat-sound" id="featSound" type="button" hidden></button>
-        <div class="feat-side" id="featSide"></div>
-        ${feat.length > 1 ? '<button class="feat-arrow prev" aria-label="Previous">‹</button><button class="feat-arrow next" aria-label="Next">›</button>' : ''}
-      </div>
-      <div class="dots" id="featDots">${feat.length > 1 ? feat.map((_, i) => `<button data-i="${i}" aria-label="Featured ${i + 1}"></button>`).join('') : ''}</div>
-    </section>` : ''}
-
-    ${fresh.length ? `<section class="block">
-      <div class="sec-h"><h2>Fresh off the prompt</h2><span class="sec-note">Every new game gets the spotlight here while it finds its first players</span><a href="/search?sort=new" data-link>See all</a></div>
-      <div class="capsule-grid new-grid">${fresh.slice(0, 4).map((g) => capsule(g)).join('')}</div>
-    </section>` : ''}
-
-    <section class="paths">
-      <a href="/search?demo=1" data-link><h3>Gamers</h3><p>Play demos and review the builds you try.</p><b>Find a demo →</b></a>
-      <a href="/broadcast" data-link><h3>Streamers</h3><p>Build live and bring viewers into your next playtest.</p><b>Start vibe streaming →</b></a>
-      <a href="/publish" data-link><h3>Game developers</h3><p>Share your trailer, build a wishlist and sell your game.</p><b>Publish a game →</b></a>
-    </section>
-    ${adSlot()}
-    ${gems.length ? `<section class="block">
-      <div class="sec-h"><h2>Hidden gems</h2><span class="sec-note">The people who find these can't stop playing. Not many have found them yet</span></div>
-      <div class="capsule-grid">${gems.slice(0, 4).map((g) => capsule(g)).join('')}</div>
-    </section>` : ''}
-
-    ${free.length ? `<section class="block">
-      <div class="sec-h"><h2>Free &amp; great</h2><span class="sec-note">Free games people are actually hooked on</span><a href="/search?max=0" data-link>See all free</a></div>
-      <div class="capsule-grid">${free.slice(0, 4).map((g) => capsule(g)).join('')}</div>
-    </section>` : ''}
-
-    ${rec.games.length ? `<section class="block">
-      <div class="sec-h"><h2>Recommended for you</h2>${rec.basis ? `<span class="sec-note">Because you play <a href="/app/${esc(rec.basis.id)}" data-link>${esc(rec.basis.title)}</a></span>` : ''}</div>
-      <div class="capsule-grid">${rec.games.map((g) => capsule(g)).join('')}</div>
-    </section>` : ''}
-
-    ${tools.length ? `<section class="block">
-      <div class="sec-h"><h2>For the curious: what built it</h2><span class="sec-note">Every game lists the AI tools behind it${quickest ? `. Fastest build: <a href="/app/${esc(quickest.id)}" data-link>${esc(quickest.title)}</a>, in ${esc(vibeTime(quickest))}` : ''}</span></div>
-      <div class="tool-tiles">${tools.map((t) => { const tool = TOOL_BY_ID.get(t.id); return `<a class="tool-tile" href="/search?tool=${encodeURIComponent(t.id)}" data-link style="--c:${tool.color}"><i></i><b>${esc(tool.name)}</b><small>${t.count} ${t.count === 1 ? 'game' : 'games'}</small></a>`; }).join('')}</div>
-    </section>` : ''}
-    <section class="block">
-      <div class="sec-h"><h2>Browse by genre</h2></div>
-      <div class="tag-tiles">${topTags.map((t) => {
-        const g = released().find((x) => x.tags.includes(t.name)) ?? state.games[0];
-        return `<a class="tag-tile" href="/search?tag=${encodeURIComponent(t.name)}" data-link style="background-image:url('${esc(g.media.header)}')"><span>${esc(t.name)}</span><small>${t.count} games</small></a>`;
-      }).join('')}</div>
-    </section>
-
-    <section class="block">
-      <div class="sec-h"><h2>Trending games</h2></div>
-      <div class="tabs" role="tablist"><button data-tab="trending">Trending</button>
-        ${tabs.top.length ? '<button data-tab="top">Top sellers</button>' : ''}<button data-tab="played">Most played</button><button data-tab="new">New releases</button><button data-tab="soon">Still cooking</button>
-      </div>
-      <div class="tabbed">
-        <div class="tab-list" id="tabList"></div>
-        <aside class="tab-preview" id="tabPreview"></aside>
-      </div>
-    </section>
-
+    <div class="prem">
+      <section aria-label="Featured Games">
+        <div class="heading"><h2>${pad}Featured Games</h2>
+          ${feat.length>1?'<div class="steps"><button class="feat-arrow prev" aria-label="Previous game">‹</button><button class="feat-arrow next" aria-label="Next game">›</button></div>':''}</div>
+        <div class="stage" id="feat">
+          <div class="player"><a id="featMain" href="#" data-link></a><button class="feat-sound" id="featSound" type="button" hidden></button></div>
+          <div class="side" id="featSide"></div>
+        </div>
+        <div class="pips" id="featDots">${feat.length>1?feat.map((g,i)=>`<button data-i="${i}" aria-label="Show ${esc(g.title)}"></button>`).join(''):''}</div>
+      </section>
+      <div id="past"></div>
+      <form class="storebar" role="search" id="storeSearch">
+        <a data-link href="/search">All games</a><a data-link href="/search?demo=1">Demos</a><a data-link href="/wishlist">Wishlist</a>
+        <label>${icons.search}<input type="search" name="q" placeholder="Search games or genres" aria-label="Search games or genres"></label>
+      </form>
+      <div class="heading"><h2>Fresh off the prompt</h2><a href="/search?sort=new" data-link>See all</a></div>
+      <div class="cards new-grid">${fresh.slice(0,4).map(freshCard).join('')}</div>
+      ${rec.games.length?`<div class="heading"><h2>Recommended for you</h2></div><div class="cards">${rec.games.map(g=>`<a data-link href="/app/${esc(g.id)}"><div class="cover"><img loading="lazy" src="${esc(g.media.header)}" alt=""></div><h3>${esc(g.title)}</h3><small>${esc(g.developer?.name||'')} · ${cost(g)}</small></a>`).join('')}</div>`:''}
+      <section class="audiences" aria-label="Explore Vibe Games">
+        <a href="/search?demo=1" data-link><h2>${pad}Gamers</h2><p>Try a demo, tell the creator what you liked and follow the game through launch.</p><b>Play a demo →</b></a>
+        <a href="/broadcast" data-link><h2>${signal}Streamers</h2><p>Stream your build, get ideas from chat and invite viewers to play the latest version.</p><b>Start vibe streaming →</b></a>
+        <a href="/publish" data-link><h2>${codeIcon}Game developers</h2><p>Show off your trailer, gather demo reviews and sell your game from its store page.</p><b>List your game →</b></a>
+      </section>
+      ${adSlot()}
+      <div class="heading"><h2>Browse by genre</h2><a href="/search" data-link>Search games</a></div>
+      <div class="actions genres"><a class="plain" href="/search?max=0" data-link>Free games</a>${topTags.map(t=>`<a class="plain" href="/search?tag=${encodeURIComponent(t)}" data-link>${esc(t)}</a>`).join('')}</div>
+      <div class="heading"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18l7-7 4 4 9-9m-7 0h7v7"/></svg>Trending games</h2></div>
+      <div class="chartTabs tabs">${Object.entries({trending:'Trending',top:'Top sellers',played:'Most played',new:'New releases',soon:'Still cooking'}).map(([k,v])=>`<button data-tab="${k}">${v}</button>`).join('')}</div>
+      <div class="charts"><div id="tabList"></div><aside class="desktopDetail detailPreview" id="tabPreview"></aside></div>
+    </div>
   </div>`;
+
   bindStoreBar(root);
   fillAds(root);
+  const stopReplays=mountReplays(root.querySelector('#past'));
   const stopFeed=mountFeed(root.querySelector("#feed"));
 
   // --- featured carousel ---
   // A game with a trailer plays it (muted until the viewer turns sound on) in place of the
   // banner, and the carousel waits for it to finish instead of moving on after 7 seconds.
-  let fi = 0, timer = null, hovering = false, video = null, muted = true;
+  let viewingShot=false, fi = 0, timer = null, hovering = false, video = null, muted = true;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const soundBtn = $('#featSound', root);
   const paintSound = () => {
@@ -201,7 +198,7 @@ export async function render(root) {
   const showFeat = (i) => {
     fi = (i + feat.length) % feat.length;
     const g = feat[fi];
-    const r = ratingLabel(g.rating);
+    viewingShot=false;
     const main = $('#featMain', root);
     stopVideo();
     main.href = `/app/${g.id}`;
@@ -236,17 +233,15 @@ export async function render(root) {
       v.play().catch((err) => { if (err?.name !== 'AbortError') fallBack(); });
     }
     paintSound();
-    $('#featSide', root).innerHTML = `
-      <div class="fs-title">${esc(g.title)}</div>
-      <div class="fs-shots">${g.media.screenshots.slice(0, 4).map((s) => `<div style="background-image:url('${esc(s)}')"></div>`).join('')}</div>
-      <p class="fs-desc">${esc(g.shortDescription)}</p>
-      <div class="fs-status">${state.owned.has(g.id) ? 'In your library' : g.rank?.players >= 10 ? `${compact(g.rank.players)} players this month` : 'Now available'} ${rankBadges(g, 2)}</div>
-      <div class="fs-tags">${tagChips(g.tags, 4)}</div>
-      <div class="fs-foot"><span class="${r.cls}">${r.label}</span>${g.demo ? '<span class="demo-inline">Instant demo</span>' : ''}${priceTag(g)}</div>`;
-    $$('#featDots button', root).forEach((b, j) => b.classList.toggle('on', j === fi));
+    details($('#featSide',root),g,main,chosen=>{
+      viewingShot=chosen;
+      soundBtn.hidden=chosen||!video;
+      auto();
+    });
+    $$('#featDots button',root).forEach((b,j)=>b.setAttribute('aria-current',String(j===fi)));
   };
   // Images rotate every 7s (not while hovered); a trailer moves on when it ends.
-  const auto = () => { clearInterval(timer); if (!hovering && !video && feat.length > 1) timer = setInterval(() => showFeat(fi + 1), 7000); };
+  const auto = () => { clearInterval(timer); if (!viewingShot && !hovering && !video && feat.length > 1) timer = setInterval(() => showFeat(fi + 1), 7000); };
   if (feat.length) {
     showFeat(0); auto();
     $('#feat', root).addEventListener('mouseenter', () => { hovering = true; clearInterval(timer); });
@@ -261,22 +256,42 @@ export async function render(root) {
     };
   }
 
-  // --- tabs with hover preview ---
-  const showTab = (k) => {
-    $$('.tabs button', root).forEach((b) => b.classList.toggle('on', b.dataset.tab === k));
-    $('#tabList', root).innerHTML = tabs[k].map(listRow).join('');
-    $('#tabPreview', root).innerHTML = preview(tabs[k][0]);
-    $('#tabList .list-row', root)?.classList.add('hot');
-  };
-  $('.tabs', root).onclick = (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); };
-  const highlight=(e)=>{
-    const row = e.target.closest('[data-preview]');
-    if (!row || row.classList.contains('hot')) return;
-    $$('#tabList .list-row', root).forEach((r) => r.classList.toggle('hot', r === row));
-    $('#tabPreview', root).innerHTML = preview(state.byId.get(row.dataset.preview));
-  };
-  for(const event of ['mouseover','focusin'])$('#tabList',root).addEventListener(event,highlight);
+  const list=$('#tabList',root), detail=$('#tabPreview',root);
+  const narrow=matchMedia('(max-width:880px)');
+  let active;
+  function positionDetail(){
+    if(!active)return;
+    if(narrow.matches)active.after(detail);
+    else list.after(detail);
+  }
+  function choose(row){
+    if(!row||row===active)return;
+    active?.setAttribute('aria-pressed','false');
+    active=row;
+    row.setAttribute('aria-pressed','true');
+    const g=state.byId.get(row.dataset.preview);
+    positionDetail();
+    detail.hidden=false;
+    detail.innerHTML=`<div class="player">${g.media.trailer?`<video controls muted playsinline ${reduceMotion?'':'autoplay'} src="${esc(g.media.trailer)}"></video>`:`<img src="${esc(g.media.hero)}" alt="">`}</div><div class="side"></div>`;
+    details(detail.lastElementChild,g,detail.firstElementChild);
+  }
+  function showTab(k){
+    $$('.chartTabs button',root).forEach(b=>{
+      b.classList.toggle('on',b.dataset.tab===k);
+      b.setAttribute('aria-pressed',String(b.dataset.tab===k));
+    });
+    list.after(detail);
+    detail.hidden=true;
+    detail.replaceChildren();
+    list.innerHTML=tabs[k].map(listRow).join('')||'<p>No games in this chart yet.</p>';
+    choose(list.querySelector('[data-preview]'));
+  }
+  $('.chartTabs',root).onclick=e=>{if(e.target.dataset.tab)showTab(e.target.dataset.tab)};
+  for(const event of ['mouseover','focusin','click'])list.addEventListener(event,e=>{
+    if(event==='mouseover'&&!matchMedia('(hover:hover)').matches)return;
+    choose(e.target.closest('[data-preview]'));
+  });
+  narrow.addEventListener('change',positionDetail);
   showTab('trending');
-
-  return () => { stopFeed();clearInterval(timer); stopVideo(); };
+  return ()=>{narrow.removeEventListener('change',positionDetail);stopFeed();stopReplays();clearInterval(timer);stopVideo()};
 }

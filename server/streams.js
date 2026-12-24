@@ -1,6 +1,68 @@
-// Ephemeral rolling relay for a single Lantern process. No recordings or chat in player backups.
+// Public replays contain completed media segments only. No chat or viewer data.
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA_DIR } from './config.js';
+const dir=path.join(DATA_DIR,'stream-replays');
+const archives=new Map();
+const ttl=7*86400000, maxBytes=1024**3;
+let used=0;
+const folder=id=>path.join(dir,id);
+const file=(id,n)=>path.join(folder(id),String(n));
+function discard(r){
+  fs.rmSync(folder(r.id),{recursive:true,force:true});
+  archives.delete(r.id);
+  used-=r.bytes;
+}
+function prune(){
+  for(const r of archives.values()){
+    if(Date.now()-r.date>ttl&&!rooms.has(r.id)) {
+      try { discard(r); } catch { /* retry next cleanup */ }
+    }
+  }
+}
+function savePart(room,part){
+  if(!room.save)return;
+  const {id,owner,name,title,category,game}=room;
+  let r=archives.get(id);
+  try{
+    if(!r){
+      fs.mkdirSync(folder(id),{recursive:true});
+      r={id,owner,name,title,category,game,date:Date.now(),bytes:0,count:0};
+      archives.set(id,r);
+    }
+    const data=JSON.stringify(part);
+    if(used+data.length>maxBytes||r.bytes+data.length>maxBytes/4)throw Error('Replay full');
+    fs.writeFileSync(file(id,part.seq),data);
+    r.bytes+=data.length;
+    used+=data.length;
+    r.count=part.seq;
+    r.date=Date.now();
+    fs.writeFileSync(file(id,'meta.tmp'),JSON.stringify(r));
+    fs.renameSync(file(id,'meta.tmp'),file(id,'meta'));
+  }catch{
+    room.save=false;
+    if(r)r.partial=true;
+  }
+}
+function restore(){
+  if(!fs.existsSync(dir))return;
+  for(const id of fs.readdirSync(dir)){
+    if(!/^[0-9a-f-]{36}$/.test(id))continue;
+    try{
+      const r=JSON.parse(fs.readFileSync(file(id,'meta'),'utf8'));
+      if(r.id!==id)continue;
+      archives.set(id,r);
+      used+=r.bytes;
+    }catch{ /* never serve incomplete metadata */ }
+  }
+  prune();
+}
+
+
 import { randomUUID } from 'node:crypto';
 const rooms = new Map();
+restore();
+setInterval(prune,3600000).unref();
 const expire = () => {
   for (const [id, r] of rooms)
     if (r.updated < Date.now() - 25000) rooms.delete(id);
@@ -21,6 +83,25 @@ export function configureStreams({
     r &&
     (!r.game || listed(r.game)) &&
     userById(r.owner)?.creator?.status !== 'suspended';
+  const replayVisible=r=>visible(r)&&userById(r.owner)&&!rooms.has(r.id)&&r.count&&Date.now()-r.date<ttl;
+  route('GET','/api/replays',({user,session})=>[...archives.values()]
+    .filter(replayVisible).sort((a,b)=>b.date-a.date)
+    .map(r=>({id:r.id,title:r.title,category:r.category,game:r.game,creator:r.name,
+      count:r.count,date:r.date,canRemove:r.owner===user?.id||isAdmin(session)})),publicRoute);
+  route('GET','/api/replays/:id/:part',async({params})=>{
+    const r=archives.get(params.id),n=Number(params.part);
+    if(!replayVisible(r)||!Number.isInteger(n)||n<1||n>r.count)fail(404,'Replay unavailable');
+    try{return JSON.parse(await fs.promises.readFile(file(r.id,n),'utf8'))}
+    catch{fail(404,'Replay unavailable')}
+  },publicRoute);
+  route('DELETE','/api/replays/:id',({user,session,params})=>{
+    const r=archives.get(params.id);
+    if(!r||rooms.has(r.id))fail(404,'Replay unavailable');
+    if(r.owner!==user.id&&!isAdmin(session))fail(403,'Only the broadcaster can remove a replay');
+    discard(r);
+    return {ok:true};
+  });
+
   function find(id) {
     const r = rooms.get(id);
     if (!visible(r)) fail(404, 'Stream ended');
@@ -68,6 +149,7 @@ export function configureStreams({
       category: String(body.category || 'Game development').slice(0, 40),
       name: user.displayName,
       owner: user.id,
+      save: body.save==='on'||body.save===true,
       updated: Date.now(),
       seq: 0,
       segments: [],
@@ -102,7 +184,8 @@ export function configureStreams({
     r.segments.push({ seq: ++r.seq, type: body.type, data: body.data });
     if (r.segments.length > 4) r.segments.shift();
     r.updated = Date.now();
-    return { seq: r.seq };
+    savePart(r,r.segments.at(-1));
+    return { seq: r.seq, saving:r.save };
   });
   route(
     'GET',
@@ -132,6 +215,7 @@ export function configureStreams({
     const r = rooms.get(params.id);
     if (r && r.owner !== user.id && !isAdmin(session))
       fail(403, 'Cannot end this broadcast');
+    if(r&&r.owner!==user.id&&archives.has(r.id))discard(archives.get(r.id));
     rooms.delete(params.id);
     return { ok: true };
   });

@@ -13,8 +13,8 @@ const titleLink = (r) =>
   r.game
     ? `<a href="/app/${esc(r.game)}" data-link>${esc(state.byId.get(r.game)?.title)} →</a>`
     : '';
-const card = (r) =>
-  `<a class="streamCard" href="/watch/${r.id}" data-link><div>${r.game ? `<img src="${esc(state.byId.get(r.game)?.media.header)}" alt="">` : ''}<strong>● LIVE</strong></div><b>${esc(r.title)}</b><small>${esc(r.creator)} · ${esc(r.category)}</small></a>`;
+const card = (r,replay=false) =>
+  `<a class="streamCard" href="/watch/${replay?"replay-":""}${r.id}" data-link><div>${r.game ? `<img src="${esc(state.byId.get(r.game)?.media.header)}" alt="">` : ''}<strong class="${replay?"past":""}">${replay?"REPLAY":"● LIVE"}</strong></div><b>${esc(r.title)}</b><small>${esc(r.creator)} · ${esc(r.category)}</small></a>`;
 const start =
   '<a href="/broadcast" class="btn btn-play" data-link>Start vibe streaming</a>';
 const empty = `<p>No one is broadcasting right now. <a href="/creators" data-link>Explore creators →</a></p>`;
@@ -84,51 +84,31 @@ function poll(root, id, preview = false) {
     video.load();
   };
 }
-const samples = [
-  ['Good Boy','Jason Lovett','Teaching Bicho to play fetch','Adventure'],
-  ['Mossbrook','mossy','Painting a village in pixels','Cozy sim'],
-  ['Neon Apex','devkai','Tuning drift physics','Racing'],
-  ['Hollow Vale','luna','Designing a boss fight','Platformer'],
-  ['Far Orbit','orbitlab','Building a new planet','Exploration'],
-].map(([name,creator,title,category],art)=>({name,creator,title,category,art,id:'preview-'+art}));
 export const signal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>';
-const art = r => r.art === 0 ? '<img src="/premiere/1.jpg" alt="Good Boy gameplay">' : `<span class="scene scene${r.art}"></span>`;
 const initials = name => esc(name.split(' ').map(s=>s[0]).join('').slice(0,2).toUpperCase());
-function previewPage(root,r){
-  root.innerHTML=`<div class="airRoom"><aside><h3>Previews</h3>${samples.map(s=>`<p><a data-link href="/watch/${s.id}">${s.name}</a></p>`).join('')}<a href="/live" data-link>All vibe streams →</a></aside><section>${r.art ? `<div class="teaser">${art(r)}</div>` : '<video controls autoplay muted playsinline poster="/premiere/1.jpg" src="/premiere/trailer.mp4"></video>'}<p>${r.name} · ${r.creator} · ${r.category}</p><h1>${r.title}</h1><p>Sample preview · Chat opens during live sessions.</p><a href="/store" data-link>← Discover</a></section></div>`;
-}
 export function mountFeed(root) {
   let stop,closed=false,index=0,rooms=[],last='',timer;
   function show(){
     stop?.();
-    const items = rooms.length ? rooms : state.site.demoVisible ? samples : [];
-    const r=items[index] || items[0];
-    const game=r ? state.byId.get(r.game) : state.games.find(g=>g.id==='good-boy') || state.games.find(g=>g.media.trailer) || state.games[0];
-    const sample=r?.art!==undefined;
-    const visual=sample ? art(r) : r ? '<video muted playsinline></video>' :
-      game.media.trailer ? `<video controls muted playsinline loop autoplay poster="${esc(game.media.hero)}" src="${esc(game.media.trailer)}"></video>` : `<img src="${esc(game.media.hero)}" alt="">`;
-    const url=r ? '/watch/'+r.id : '/app/'+esc(game.id);
-    const creator=r?.creator || game?.developer || 'Vibe Games';
-    const others=items.filter(s=>s!==r).slice(0,4);
-    root.innerHTML=`<div class="sec-h"><h2>${signal}Featured vibe streams</h2>${items.length>1?'<div class="steps"><button data-step="-1" aria-label="Previous stream">‹</button><button data-step="1" aria-label="Next stream">›</button></div>':''}</div>
+    root.replaceChildren();
+    if(!rooms.length) return;
+    const r=rooms[index];
+    const game=state.byId.get(r.game);
+    const url='/watch/'+encodeURIComponent(r.id);
+    const others=rooms.filter(s=>s!==r).slice(0,4);
+    root.innerHTML=`<div class="sec-h"><h2>${signal}Featured vibe streams</h2>${rooms.length>1?'<div class="steps"><button data-step="-1" aria-label="Previous stream">‹</button><button data-step="1" aria-label="Next stream">›</button></div>':''}</div>
       <section class="airhero">
-      ${r ? `<a class="teaser" href="${url}" data-link aria-label="Watch ${esc(r.title)}">${visual}<strong>● ${sample?'PREVIEW':'LIVE'}</strong><i>▶</i></a>` : visual}
-      <div class="prem-side"><div class="prem-line"><span>${initials(creator)}</span>${esc(creator)}</div>
-      <h1>${esc(r?.title || game.title)}</h1>${sample?esc(r.name):r?titleLink(r):'<small>Game preview</small>'}
-      <div class="prem-tags">${[r?.category,...(game?.tags||[]),...(r?.art===0?['Dogs','Story Rich']:[])].filter(Boolean).slice(0,4).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
-      <div class="airActions"><a href="${url}" class="btn btn-play" data-link>▶ &nbsp;${r?'Watch now':'View game'}</a><a class="btn" href="/live" data-link>All vibe streams</a></div></div></section>
-      <div class="prem-pips">${items.length>1?items.map((s,i)=>`<button data-show="${i}" aria-current="${r===s}" aria-label="Show ${esc(s.title)}"></button>`).join(''):''}</div>
-      <div class="sec-h"><h2>${signal}Building live</h2><a href="/live" data-link>All vibe streams</a></div>
-      ${items.length ? `<div class="streamGrid">${(others.length ? others : items).map(s=>sample ? `<a class="streamCard" href="/watch/${s.id}" data-link><div>${art(s)}<strong>● PREVIEW</strong></div><b>${s.title}</b><small>${s.creator} · ${s.category}</small></a>` : card(s)).join('')}</div>` : empty}`;
-    if(r&&!sample) stop=poll(root,r.id,true);
-    if(r?.art===0 && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const img=root.querySelector('.teaser img');
-      let n=0;
-      const tick=setInterval(()=>{img.src='/premiere/'+(1+(++n%6))+'.jpg'},4200);
-      stop=()=>clearInterval(tick);
-    }
+      <a class="teaser" href="${url}" data-link aria-label="Watch ${esc(r.title)}"><video muted playsinline></video><strong>● LIVE</strong><i>▶</i></a>
+      <div class="prem-side"><div class="prem-line"><span>${initials(r.creator)}</span>${esc(r.creator)}</div>
+      <h1>${esc(r.title)}</h1>${titleLink(r)}
+      <div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,4).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
+      <div class="airActions"><a href="${url}" class="btn btn-play" data-link>▶ &nbsp;Watch now</a><a class="btn" href="/live" data-link>All vibe streams</a></div></div></section>
+      <div class="prem-pips">${rooms.length>1?rooms.map((s,i)=>`<button data-show="${i}" aria-current="${r===s}" aria-label="Show ${esc(s.title)}"></button>`).join(''):''}</div>
+      ${others.length?`<div class="sec-h"><h2>${signal}Building live</h2><a href="/live" data-link>All vibe streams</a></div>
+      <div class="streamGrid">${others.map(item=>card(item)).join('')}</div>`:''}`;
+    stop=poll(root,r.id,true);
     root.querySelectorAll('[data-step],[data-show]').forEach(b=>b.onclick=()=>{
-      index=b.dataset.show!==undefined ? Number(b.dataset.show) : (index+Number(b.dataset.step)+items.length)%items.length;
+      index=b.dataset.show!==undefined ? Number(b.dataset.show) : (index+Number(b.dataset.step)+rooms.length)%rooms.length;
       show();
       root.querySelector('[aria-label="'+CSS.escape(b.ariaLabel)+'"]')?.focus({preventScroll:true});
     });
@@ -147,7 +127,7 @@ export function mountFeed(root) {
       index = 0;
       show();
     }
-    timer = setTimeout(load, 12000);
+    timer = setTimeout(load, 5000);
   }
   load();
   return () => {
@@ -156,9 +136,67 @@ export function mountFeed(root) {
     stop?.();
   };
 }
+function mountReplays(root,limit=4){
+  let closed=false,timer,last='';
+  async function refresh(){
+    try{
+      const rows=(await service.replays()).slice(0,limit);
+      const key=rows.map(r=>r.id).join();
+      if(!closed&&last!==key){
+        last=key;
+        root.innerHTML=rows.length?`<div class="sec-h"><h2>${signal}Previous broadcasts</h2><a href="/live" data-link>All vibe streams</a></div><div class="streamGrid">${rows.map(r=>card(r,true)).join('')}</div>`:'';
+      }
+    }catch{}
+    if(!closed)timer=setTimeout(refresh,15000);
+  }
+  refresh();
+  return ()=>{closed=true;clearTimeout(timer)};
+}
+export {mountReplays};
+
+function replayPage(root,id){
+  let closed=false,version=0;
+  root.innerHTML='<div class="page livePage">Loading replay…</div>';
+  service.replays().then(rows=>{
+    if(closed)return;
+    const r=rows.find(item=>item.id===id);
+    if(!r)throw Error('Replay unavailable');
+    root.innerHTML=`<div class="page livePage"><a href="/live" data-link>← Vibe Streaming</a>
+      <div class="replayPlayer"><video controls playsinline muted></video>
+      <input type="range" min="1" max="${r.count}" value="1" aria-label="Replay position"></div>
+      <p role="status">Replay · ${esc(r.creator)} · ${new Date(r.date).toLocaleDateString()}</p>
+      <h1>${esc(r.title)}</h1>${titleLink(r)}${r.canRemove?'<button class="btn">Remove replay</button>':''}</div>`;
+    const video=root.querySelector('video'),bar=root.querySelector('input'),status=root.querySelector('[role=status]');
+    let next;
+    async function play(n,part){
+      const current=++version;
+      try{
+        const clip=await (part||service.part(id,n));
+        if(closed||version!==current)return;
+        if(!clip)throw Error('Replay unavailable');
+        bar.value=n;
+        video.src=`data:${clip.type};base64,${clip.data}`;
+        next=n<r.count?service.part(id,n+1).catch(()=>null):null;
+        video.onended=()=>next?play(n+1,next):playAgain();
+        video.play().catch(()=>{});
+      }catch{if(!closed&&current===version)status.textContent='Could not load replay.'}
+    }
+    function playAgain(){
+      video.onplay=()=>{video.onplay=null;play(1)};
+    }
+    bar.onchange=()=>{video.onplay=null;play(Number(bar.value))};
+    root.querySelector('button')?.addEventListener('click',async()=>{
+      if(!confirm('Permanently remove this replay?'))return;
+      try{await service.removeReplay(id);if(!closed)location.href='/live'}catch(e){toast(esc(e.message))}
+    });
+    play(1);
+  }).catch(e=>{if(!closed)root.textContent=e.message});
+  return ()=>{closed=true;root.querySelector('video')?.pause()};
+}
+
 export const live = {
   render(root) {
-    root.innerHTML = `<div class="page livePage"><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"></div></div>`;
+    root.innerHTML = `<div class="page livePage"><div class="sec-h"><h2>Vibe Streaming</h2>${start}</div><select aria-label="Categories"><option value="">All categories</option>${state.user ? ' <option value="following">Following</option>' : ''}${options}</select><div id="rooms"></div><div id="past"></div></div>`;
     const list = root.querySelector('#rooms'),
       filter = root.querySelector('select');
     let rooms = [],
@@ -171,7 +209,7 @@ export const live = {
           : !filter.value || filter.value === r.category,
       );
       list.innerHTML = rows.length
-        ? `<div class="streamGrid">${rows.map(card).join('')}</div>`
+        ? `<div class="streamGrid">${rows.map(item=>card(item)).join('')}</div>`
         : rooms.length
           ? '<p>No streams in this category.</p>'
           : empty;
@@ -185,10 +223,12 @@ export const live = {
       }
       if (!closed) timer = setTimeout(load, 10000);
     }
+    const stopReplays=mountReplays(root.querySelector('#past'),100);
     filter.onchange = paint;
     load();
     return () => {
       closed = true;
+      stopReplays();
       clearTimeout(timer);
     };
   },
@@ -215,15 +255,14 @@ export const creators = {
           (r) => !id || games.some((g) => g.id === r.game),
         );
         if (channels.length)
-          target.innerHTML = `<div class="sec-h"><h2>Streaming now</h2></div><div class="streamGrid">${channels.map(card).join('')}</div>`;
+          target.innerHTML = `<div class="sec-h"><h2>Streaming now</h2></div><div class="streamGrid">${channels.map(item=>card(item)).join('')}</div>`;
       })
       .catch(() => {});
   },
 };
 export const watch = {
   render(root, [id]) {
-    const sample = state.site.demoVisible && samples.find(s=>s.id===id);
-    if(sample) return previewPage(root,sample);
+    if(id.startsWith('replay-'))return replayPage(root,id.slice(7));
     const box = document.createElement('div');
     box.className = 'airRoom';
     root.append(box);
@@ -250,7 +289,7 @@ export const watch = {
                 (x) =>
                   x.id !== id && (!filter.value || filter.value === x.category),
               )
-              .map(card)
+              .map(item=>card(item))
               .join('') || '<p>No other streams.</p>';
         };
         filter.onchange();
@@ -305,6 +344,7 @@ export const broadcast = {
  <select name="category" aria-label="Category">${options}</select>
  <select name="game" aria-label="Game"><option value="">No linked game</option></select>
  <label><input name="mic" type="checkbox"> Include microphone</label>
+ <label><input name="save" type="checkbox"> Publish a replay for up to 7 days (first 256 MB, subject to available space)</label>
  <button class="btn btn-play">Share screen and start</button></form><button hidden id="stopAir" class="btn">End stream</button><p role="status"></p><video muted playsinline autoplay></video><div class="chatLog"></div></section>`;
     const form = root.querySelector('form'),
       status = root.querySelector('[role=status]'),
@@ -313,6 +353,7 @@ export const broadcast = {
     serviceDisabled(false);
     function serviceDisabled(active) {
       form.querySelector('button').disabled = active;
+      form.elements.save.disabled = active;
       end.hidden = !active;
     }
     api.creator
@@ -343,6 +384,7 @@ export const broadcast = {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const n = ++run;
+      const save=form.elements.save.checked;
       serviceDisabled(true);
       const active = () => n === run && !closed;
       try {
@@ -377,7 +419,7 @@ export const broadcast = {
           capture.addTrack(mic.getAudioTracks()[0]);
         }
         const room = await service.start(
-          Object.fromEntries(new FormData(form)),
+          {...Object.fromEntries(new FormData(form)),save},
         );
         if (!active()) {
           await service.stop(room.id);
@@ -411,11 +453,12 @@ export const broadcast = {
               for (let i = 0; i < bytes.length; i += 8192)
                 binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
               if (!active()) return;
-              const { seq } = await service.send(id, {
+              const { seq, saving } = await service.send(id, {
                 type,
                 data: btoa(binary),
               });
               if (active()) {
+                if(save&&!saving)status.textContent="Live · Replay storage full or unavailable. Further video will not be saved.";
                 service
                   .poll(room.id, seq)
                   .then((r) => {
