@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as db from './db.js';
 import { seed, seedDemoUser, createVersion, DEFAULT_USER_ID } from './seed.js';
+import { startUpload, appendPart, inspectUpload, readyUpload, installUpload } from './uploads.js';
 import { inspectPackage, installPackage, PUBLISHED_PACKAGES_DIR, packageDir } from './packages.js';
 import { art, paletteFromSeed } from './art.js';
 import { rankings, publicRank, creatorRank } from './ranking.js';
@@ -489,6 +490,36 @@ function decodeB64(b64, max) {
 function publicReport(r) {
   return { ok: r.ok, errors: r.errors, warnings: r.warnings, manifest: r.manifest, files: r.files.slice(0, 200), fileCount: r.files.length, sizeBytes: r.sizeBytes, usesSdk: r.usesSdk };
 }
+function uploadRoute(method, suffix, handler) {
+  route(method, '/api/packages/uploads' + suffix, async (ctx) => {
+    requireCreator(ctx.user, ctx.session);
+    limit(`upload:${ctx.user.id}:${suffix}`, suffix ? 1024 : 40, 3600e3);
+    try { return await handler(ctx); }
+    catch (err) {
+      if (err.code === 'ENOSPC') fail(507, 'Server disk is full. Contact support.');
+      if (err.path) fail(400, 'Cannot save package. Check file names and available storage.');
+      fail(400, err.message);
+    }
+  });
+}
+uploadRoute('POST', '', ({ user, body }) => startUpload(user, body ?? {}));
+uploadRoute('PUT', '/:id/part', ({ user, params, url, req }) =>
+  appendPart(user, params.id, Number(url.searchParams.get('offset')), req));
+uploadRoute('POST', '/:id/commit', ({ user, params, body }) =>
+  appendPart(user, params.id, body?.offset));
+uploadRoute('POST', '/:id/inspect', async ({ user, params }) =>
+  publicReport(await inspectUpload(user, params.id)));
+
+// Older clients still send small inline packages.
+function packageReport(user, pkg) {
+  if (pkg.uploadId) return readyUpload(user, pkg.uploadId);
+  return inspectPackage(pkg.filename ?? 'package.zip', decodeB64(pkg.dataBase64, 50e6));
+}
+function installBuild(user, pkg, gameId, version, report, manifest) {
+  return pkg.uploadId ? installUpload(user, pkg.uploadId, gameId, version, manifest)
+    : installPackage(gameId, version, report.entries, manifest);
+}
+
 route('POST', '/api/packages/inspect', ({ user, session, body }) => {
   requireCreator(user, session);
   try { return publicReport(inspectPackage(body.filename ?? 'package.zip', decodeB64(body.dataBase64, 50e6))); }
@@ -526,7 +557,7 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
   try { vibeInfo = cleanVibe(body.builtWith, body.vibe); } catch (e) { fail(400, e.message); }
   const pkg = body.package ?? fail(400, 'A game package is required');
   let report;
-  try { report = inspectPackage(pkg.filename ?? 'package.zip', decodeB64(pkg.dataBase64, 50e6)); }
+  try { report = packageReport(user, pkg); }
   catch (e) { fail(400, e.message); }
   if (!report.ok) fail(422, `Package invalid: ${report.errors.join('; ')}`);
 
@@ -540,8 +571,6 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
   else if (!dev.userId && db.all('games').some((g) => g.developerId === dev.id)) fail(403, 'That developer name is taken');
 
   const manifest = { ...report.manifest, name: title, version };
-  installPackage(gameId, version, report.entries, manifest);
-
   // Media: uploaded images, or generated key art as a stand-in.
   const motif = ['mountains', 'city', 'sea', 'space', 'forest', 'dungeon', 'desert', 'synth', 'crystal'][parseInt(crypto.createHash('md5').update(title).digest('hex').slice(0, 6), 16) % 9];
   const palette = paletteFromSeed(title);
@@ -555,6 +584,7 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
   const shots = (Array.isArray(body.screenshots) ? body.screenshots : []).slice(0, 6).map((s, i) => saveImage(gameId, `shot${i + 1}`, s));
   if (!shots.length) for (let i = 1; i <= 3; i++) shots.push(saveSvg(gameId, `shot${i}`, art('shot', { seed: `${title}${i}`, motif, palette })));
 
+  const prepared = installBuild(user, pkg, gameId, version, report, manifest);
   const live = !requireApproval() || isAdmin(session);
   const game = db.insert('games', {
     id: gameId, title, developerId: dev.id, priceCents, tags: tags.length ? tags : ['Indie'],
@@ -572,12 +602,12 @@ route('POST', '/api/publish', async ({ user, session, body, ctx }) => {
     listing: live ? 'live' : 'pending', submittedAt: db.now(),
     moderation: [{ at: db.now(), action: live ? 'published' : 'submitted', by: user.id }],
   });
-  const ver = createVersion({ gameId, pkgDir: gameId, pkgVersion: version, notes: String(body.releaseNotes ?? 'Initial release.') });
+  const ver = createVersion({ gameId, pkgDir: gameId, pkgVersion: version, prepared, notes: String(body.releaseNotes ?? 'Initial release.') });
   db.update(ver, { review: live ? 'approved' : 'pending', submittedBy: user.id });
   db.update(game, { currentVersionId: ver.id });
   (manifest.achievements ?? []).forEach((a) => db.insert('achievements', { id: `${gameId}:${a.id}`, gameId, key: a.id, name: String(a.name ?? a.id).slice(0, 60), description: String(a.description ?? '').slice(0, 140) }));
   db.insert('ownerships', { id: db.id('own'), userId: user.id, gameId, source: 'developer', pricePaidCents: 0, orderId: null, acquiredAt: db.now() });
-  await backupUploads(gameId, version);
+  void backupUploads(gameId, version);
   if (!live) notifyAdmins(`New game to review: ${title}`, `${user.displayName} submitted “${title}” (v${version}).`, `${baseUrl(ctx)}/admin`);
   return { gameId, version: ver.version, buildHash: ver.buildHash, listing: game.listing, state: userState(user, session) };
 });
@@ -1009,7 +1039,7 @@ route('POST', '/api/games/:id/versions', async ({ user, session, params, body, c
   const prev = g.currentVersionId ? db.get('gameVersions', g.currentVersionId) : null;
   const pkg = body?.package ?? fail(400, 'A game package is required');
   let report;
-  try { report = inspectPackage(pkg.filename ?? 'package.zip', decodeB64(pkg.dataBase64, 50e6)); } catch (e) { fail(400, e.message); }
+  try { report = packageReport(user, pkg); } catch (e) { fail(400, e.message); }
   if (!report.ok) fail(422, `Package invalid: ${report.errors.join('; ')}`);
   const version = String(body?.version || report.manifest.version || '');
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail(400, 'Version must look like 1.2.0');
@@ -1018,8 +1048,9 @@ route('POST', '/api/games/:id/versions', async ({ user, session, params, body, c
   if (db.find('gameVersions', (v) => v.gameId === g.id && v.version === version)) fail(409, `Version ${version} already exists`);
   const notes = String(body?.releaseNotes ?? '').trim().slice(0, 2000) || 'Bug fixes and improvements.';
   const manifest = { ...report.manifest, name: g.title, version };
-  try { installPackage(g.id, version, report.entries, manifest); } catch (e) { fail(409, e.message); }
-  const ver = createVersion({ gameId: g.id, pkgDir: g.id, pkgVersion: version, notes });
+  let prepared;
+  try { prepared = installBuild(user, pkg, g.id, version, report, manifest); } catch (e) { fail(409, e.message); }
+  const ver = createVersion({ gameId: g.id, pkgDir: g.id, pkgVersion: version, prepared, notes });
   // Updates to a live game wait for review; while a game itself is still pending,
   // the new build simply replaces the one under review.
   const needsReview = requireApproval() && !isAdmin(session);
@@ -1027,7 +1058,7 @@ route('POST', '/api/games/:id/versions', async ({ user, session, params, body, c
   else if (listingOf(g) !== 'live') { db.update(ver, { review: 'pending' }); db.update(g, { currentVersionId: ver.id }); }
   else db.update(ver, { review: 'pending', submittedBy: user.id });
   db.update(g, { moderation: [...(g.moderation ?? []), { at: db.now(), action: needsReview ? 'update-submitted' : 'updated', by: user.id, version }] });
-  await backupUploads(g.id, version);
+  void backupUploads(g.id, version);
   if (needsReview && listingOf(g) === 'live') notifyAdmins(`Update to review: ${g.title} ${version}`, `${user.displayName} submitted version ${version} of “${g.title}”.`, `${baseUrl(ctx)}/admin`);
   // Delta vs previous build: what an installed player actually downloads.
   const prevHashes = new Set((prev?.files ?? []).map((f) => f.sha256));

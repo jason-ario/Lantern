@@ -76,7 +76,7 @@ services:
     disk:
       name: vibe-games-data
       mountPath: /var/data
-      sizeGB: 1
+      sizeGB: 10  # allow for staging plus retained game versions
 
   # Daily database snapshot, uploaded to the bucket under backups/.
   - type: cron

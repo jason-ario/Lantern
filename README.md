@@ -123,7 +123,7 @@ Everything must ship inside the zip (no CDN scripts or web fonts). Use `Platform
 - Saves are last-write-wins. `revision` is stored but not yet enforced.
 - The JSON-file database is single-process with no migrations.
 - Achievement unlocks are trusted from the game (normal for platforms without server-authoritative games).
-- Uploads travel as base64 JSON (≤50 MB) instead of multipart or resumable uploads.
+- Game uploads use resumable 8 MB parts up to 1 GB. Each creator can stage one build at a time. See DEPLOY.md for disk and optional direct object storage setup.
 - Store fonts load from Google Fonts. The desktop build should bundle them.
 - Demo limits are enforced by the platform UI clock, not the server.
 

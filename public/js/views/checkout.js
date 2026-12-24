@@ -11,7 +11,7 @@ const autoDownload = () => { try { return localStorage.getItem('vibe.autoDownloa
 
 // After any purchase: pre-cache the build so it's playable offline right away.
 export function afterPurchase(g) {
-  if (!packages.supported() || !autoDownload() || !g.version) return;
+  if (!packages.supported() || !autoDownload() || !packages.canAutoDownload(g)) return;
   packages.install(g.id).then(
     (r) => toast(`${icons.box} <b>${esc(g.title)}</b> is downloaded and ready to play offline (${Math.max(1, Math.round(r.totalBytes / 1024))} KB)`, { kind: 'ok' }),
     () => {},

@@ -64,7 +64,7 @@ function details(panel,g,player,onShot) {
     ${shots.length?`<div class="stills">${shots.map((src,i)=>`<button aria-pressed="false"><img loading="lazy" alt="Screenshot ${i+1}" src="${esc(src)}"></button>`).join('')}</div>`:''}
     <p>${esc(g.shortDescription)}</p>${tags(g)}
     <dl class="gp-facts">${gameFacts(g)}</dl>
-    <div class="actions"><a class="lime" href="/app/${esc(g.id)}" data-link>View game · ${cost(g)}</a>
+    <div class="actions"><a class="lime" href="/app/${esc(g.id)}" data-link>Play game · ${cost(g)}</a>
     ${g.demo?`<a class="plain" href="/play/${esc(g.id)}?demo=1" data-link>Instant demo</a>`:''}</div>`;
   const summary=panel.querySelector('.gp-facts');
   Promise.all(['full',...(g.demo?['demo']:[])].map(e=>api.reviews.list(g.id,'',e))).then(([full,demo])=>{

@@ -11,7 +11,9 @@ import * as db from './db.js';
 import { seed, syncSeedCatalog } from './seed.js';
 import crypto from 'node:crypto';
 import { handleApi, HttpError, googleStart, googleCallback, stripeWebhook, settleAllCreators, missingUploads } from './api.js';
-import { ensureLocal, storageEnabled, backfillDir } from './storage.js';
+import { MIME } from './mime.js';
+import { assetRoot, assetUrl } from './assets.js';
+import { uploadOrigin, ensureLocal, storageEnabled, backfillDir } from './storage.js';
 import { reportError, installProcessHandlers, monitoringEnabled } from './monitoring.js';
 import { emailEnabled } from './email.js';
 import { initSigning } from './signing.js';
@@ -39,24 +41,16 @@ if (IS_PROD && !ADMIN_EMAILS.length) console.warn('  ! ADMIN_EMAILS is not set: 
 syncSeedCatalog();
 const GAMES_HOST = GAMES_ORIGIN ? new URL(GAMES_ORIGIN).host : null;
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
-  '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
-  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.webm': 'video/webm',
-  '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.zip': 'application/zip',
-};
-
 // Platform CSP. The per-response nonce lets the runtime start games from the
 // verified local package cache (offline play) inside a sandboxed srcdoc frame.
 function platformCsp(nonce) {
+  const assets = assetRoot ? ` ${assetRoot}` : '';
   const g = GAMES_ORIGIN ? ` ${GAMES_ORIGIN}` : '';
   return [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data: blob:", `img-src 'self' data: blob:${g}`,
-    "media-src 'self' data: blob:", `frame-src 'self'${g}`, `connect-src 'self' data: blob:${g}`,
+    "media-src 'self' data: blob:", `frame-src 'self'${g}`, `connect-src 'self' data: blob:${g}${assets}${uploadOrigin ? ' ' + uploadOrigin : ''}`,
     "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ].join('; ');
 }
@@ -99,14 +93,15 @@ const SW_SOURCE = (() => {
 function gameCsp(origin, pkgPath, parent) {
   const own = `${origin}/games/${pkgPath}/`;
   const sdk = `${origin}/sdk/v1/`;
+  const assets = assetRoot ? ` ${assetRoot}${pkgPath}/` : '';
   return [
     'sandbox allow-scripts allow-pointer-lock',
     "default-src 'none'",
     `script-src ${own} ${sdk} 'unsafe-inline' 'wasm-unsafe-eval'`,
     `style-src ${own} 'unsafe-inline'`,
-    `img-src ${own} ${origin}/media/ data: blob:`,
-    `media-src ${own} data: blob:`, `font-src ${own} data:`,
-    `connect-src ${own} data: blob:`, `worker-src ${own} blob:`,
+    `img-src ${own}${assets} ${origin}/media/ data: blob:`,
+    `media-src ${own}${assets} data: blob:`, `font-src ${own}${assets} data:`,
+    `connect-src ${own}${assets} data: blob:`, `worker-src ${own} blob:`,
     "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
     `frame-ancestors ${parent || '*'}`,
   ].join('; ');
@@ -208,9 +203,12 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['x-vibe-client'] !== 'platform' || (reqOrigin && reqOrigin !== origin)) {
         throw new HttpError(403, 'Forbidden');
       }
-      // Trailer uploads stream the raw video to disk in the handler (see api.js).
-      const rawUpload = req.method === 'PUT' && /^\/api\/creator\/games\/[^/]+\/trailer$/.test(p);
-      const body = ['POST', 'PUT', 'PATCH'].includes(req.method) && !rawUpload ? await readBody(req, p.startsWith('/api/streams') ? (req.method==='PUT'? 1600000:4096) : 80e6) : null;
+      // Game parts and trailers stream to disk in the handler.
+      const rawUpload = req.method === 'PUT' && (/^\/api\/packages\/uploads\/[^/]+\/part$/.test(p) || /^\/api\/creator\/games\/[^/]+\/trailer$/.test(p));
+      let bodyLimit = 80e6;
+      if (p.startsWith('/api/packages/uploads')) bodyLimit = 16384;
+      if (p.startsWith('/api/streams')) bodyLimit = req.method === 'PUT' ? 1600000 : 4096;
+      const body = ['POST', 'PUT', 'PATCH'].includes(req.method) && !rawUpload ? await readBody(req, bodyLimit) : null;
       const result = await handleApi(req, res, url, body, ctx);
       const json = JSON.stringify(result ?? null);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -226,6 +224,21 @@ const server = http.createServer(async (req, res) => {
       const okSeg = (x) => x && /^[A-Za-z0-9._-]+$/.test(x) && x !== '..' && x !== '.';
       let file = okSeg(gameId) && okSeg(version) ? safeJoin(packageDir(gameId, version), rest.join('/')) : null;
       if (!file) { res.writeHead(404); res.end(); return; }
+      // Keep documents and scripts on the sandboxed games origin.
+      if (assetRoot && req.method === 'GET' && !['document', 'iframe', 'frame', 'object', 'embed'].includes(req.headers['sec-fetch-dest'])) {
+        const pkgPath = `${gameId}/${version}`;
+        const build = db.find('gameVersions', v => v.packagePath === pkgPath && !v.placeholder);
+        const location = await assetUrl(build, rest.join('/'));
+        if (location) {
+          res.writeHead(307, {
+            Location: location, 'Cache-Control': 'private, max-age=300',
+            'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin',
+            'Referrer-Policy': 'no-referrer', Vary: 'Sec-Fetch-Dest',
+          });
+          res.end();
+          return;
+        }
+      }
       // Creator uploads live in object storage too: pull them back onto a fresh disk on demand.
       if (!fs.existsSync(file) && storageEnabled() && !fs.existsSync(path.join(BUILTIN_PACKAGES_DIR, gameId, version))) {
         const local = safeJoin(path.join(PUBLISHED_PACKAGES_DIR, gameId, version), rest.join('/'));
@@ -238,7 +251,7 @@ const server = http.createServer(async (req, res) => {
         'Access-Control-Allow-Origin': '*', // opaque-origin game may fetch() its own assets (no credentials)
         'Cross-Origin-Resource-Policy': 'cross-origin',
         'Referrer-Policy': 'no-referrer',
-      });
+      }, req);
       return;
     }
 
@@ -301,6 +314,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, process.env.VIBE_BIND || undefined, () => {
   console.log(`Vibe-Games running at http://localhost:${PORT}`);
+  if (assetRoot) console.log('  large game assets: private storage redirects with local fallback');
   console.log(`  payments: ${stripeEnabled() ? 'Stripe' : 'demo wallet'} · Google sign-in: ${googleEnabled() ? 'on' : 'off'} · games origin: ${GAMES_ORIGIN || 'same as platform'}`);
   console.log(`  ads: ${ADSENSE_SLOT ? 'AdSense on store, search and game pages' : ADSENSE_CLIENT ? 'AdSense site verification only (set ADSENSE_SLOT to show ads)' : 'off'}`);
   if ((process.env.ADSENSE_CLIENT && !ADSENSE_CLIENT) || (process.env.ADSENSE_SLOT && !ADSENSE_SLOT)) console.warn('  ! ADSENSE_CLIENT must look like ca-pub-1234567890123456 and ADSENSE_SLOT must be the number of an ad unit; ignoring the invalid value.');

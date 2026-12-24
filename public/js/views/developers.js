@@ -171,7 +171,7 @@ with Platform.storage and unlock "first_flight" after the first landing.`, 'text
       <tr><td><code>achievements</code></td><td>No</td><td>A list of <code>{ id, name, description }</code>. Ids use <code>lowercase_snake_case</code>, up to 40 characters. Name up to 60 characters, description up to 140.</td></tr>
       <tr><td><code>input</code>, <code>runtime</code></td><td>No</td><td>Informational for now. Listing <code>"mouse"</code>, <code>"touch"</code>, <code>"keyboard"</code> or <code>"gamepad"</code> helps future store filters.</td></tr>
     </tbody></table>
-    <div class="dv-limits"><div><b>50 MB</b><span>max zip size</span></div><div><b>2,000</b><span>max files</span></div><div><b>A–Z 0–9 . _ - /</b><span>allowed in file paths (spaces OK)</span></div><div><b>Immutable</b><span>a published version never changes</span></div></div>
+    <div class="dv-limits"><div><b>1 GB</b><span>max ZIP · 2 GB extracted</span></div><div><b>2,000</b><span>max files</span></div><div><b>A–Z 0–9 . _ - /</b><span>allowed in file paths (spaces OK)</span></div><div><b>Immutable</b><span>a published version never changes</span></div></div>
     <p class="muted small">A single <code>.html</code> file also works, and Vibe-Games generates a manifest for it. You'll want a real manifest as soon as you add achievements.</p>
   </section>
 

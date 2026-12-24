@@ -19,17 +19,20 @@ window.addEventListener('offline', () => setOffline(true));
 
 export const isNetworkError = (e) => !(e instanceof ApiError);
 
-async function request(method, path, body, { keepalive = false } = {}) {
+async function request(method, path, body, { keepalive = false, signal } = {}) {
+  const binary = body instanceof Blob;
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: { 'X-Vibe-Client': 'platform', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: { 'X-Vibe-Client': 'platform', ...(!binary && body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      signal,
+      body: binary ? body : body !== undefined ? JSON.stringify(body) : undefined,
       credentials: 'same-origin',
       keepalive,
     });
   } catch (err) {
+    signal?.throwIfAborted();
     setOffline(true);
     throw new TypeError('You are offline');
   }
@@ -37,6 +40,50 @@ async function request(method, path, body, { keepalive = false } = {}) {
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
   return data;
+}
+
+async function uploadPackage(filename, file, progress, signal) {
+  const part = 8 * 1024 ** 2;
+  if (!file.size || file.size > 1024 ** 3) throw new Error('Choose a nonempty ZIP or HTML file up to 1 GB.');
+  if (!globalThis.crypto?.subtle) throw new Error('Use HTTPS or localhost to upload a build.');
+  const hashes = [];
+  for (let i = 0; i < file.size; i += part) {
+    signal.throwIfAborted();
+    progress('Checking file', i / file.size);
+    const bytes = await file.slice(i, i + part).arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    hashes.push(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''));
+  }
+  const base = '/api/packages/uploads';
+  signal.throwIfAborted();
+  let state = await request('POST', base, { filename, size: file.size, hashes }, { signal });
+  const { uploadId } = state;
+  const path = base + '/' + uploadId;
+  while (state.offset < file.size) {
+    const { offset, url, partSize } = state;
+    const chunk = file.slice(offset, offset + partSize);
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      progress(attempt ? 'Retrying upload' : 'Uploading', offset / file.size);
+      try {
+        if (url && attempt === 0) {
+          const res = await fetch(url, { method: 'PUT', body: chunk, credentials: 'omit', signal });
+          if (!res.ok) throw new Error('Storage unavailable');
+          state = await request('POST', path + '/commit', { offset }, { signal });
+        } else {
+          state = await request('PUT', path + '/part?offset=' + offset, chunk, { signal });
+        }
+        break;
+      } catch (err) {
+        signal.throwIfAborted();
+        if (attempt >= 3 || [401, 403, 429, 507].includes(err.status)) throw new Error(err.message + '. Select the same file to resume.');
+        await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+      }
+    }
+  }
+  progress('Validating build', 1);
+  const report = await request('POST', path + '/inspect', {}, { signal });
+  return { report, uploadId };
 }
 
 // Large binary uploads (trailers): the file is the request body, with upload progress.
@@ -150,7 +197,7 @@ export const api = {
   },
 
   publishing: {
-    inspect: (filename, dataBase64) => request('POST', '/api/packages/inspect', { filename, dataBase64 }),
+    upload: uploadPackage,
     publish: (payload) => request('POST', '/api/publish', payload),
   },
   account: {

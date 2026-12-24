@@ -18,7 +18,28 @@ const readAs = (file, how) => new Promise((resolve, reject) => {
   r.onerror = () => reject(r.error);
   how === 'dataurl' ? r.readAsDataURL(file) : r.readAsArrayBuffer(file);
 });
-const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+async function stageBuild(model, filename, file, label) {
+  model.controller?.abort();
+  const controller = model.controller = new AbortController();
+  model.pkg = model.report = null;
+  const bar = document.createElement('progress');
+  bar.max = 1;
+  const text = document.createElement('span');
+  label.replaceChildren(text, document.createElement('br'), bar);
+  try {
+    const result = await api.publishing.upload(filename, file, (phase, ratio) => {
+      bar.value = ratio;
+      text.textContent = `${phase} · ${Math.floor(ratio * 100)}% of ${bytes(file.size)}`;
+    }, controller.signal);
+    if (controller.signal.aborted) return false;
+    model.report = result.report;
+    model.pkg = { uploadId: result.uploadId };
+  } catch (err) {
+    if (controller.signal.aborted) return false;
+    model.report = { ok: false, errors: [err.message], warnings: [], files: [], fileCount: 0, sizeBytes: file.size };
+  }
+  return true;
+}
 
 // ---------------- Store media helpers ----------------
 const maxTrailerMb = () => state.features.trailerMaxMb ?? 200;
@@ -158,7 +179,7 @@ export async function render(root, _, query) {
           <label class="drop" id="drop">
             <input type="file" id="pkgInput" accept=".zip,.html,.htm" hidden>
             <div class="drop-ico">${icons.box}</div>
-            <div><b id="dropTitle">Drop your build (.zip) here, or click to choose</b><small id="dropSub">A folder with index.html, your JS/assets and a manifest.json. Up to 50 MB.</small></div>
+            <div><b id="dropTitle">Drop your build (.zip) here, or click to choose</b><small id="dropSub">A folder with index.html, your JS/assets and a manifest.json. Up to 1 GB (2 GB extracted).</small></div>
           </label>
           <div class="pub-sample"><span class="muted small">No build handy?</span> <button type="button" class="btn btn-ghost btn-sm" id="useSample">Use sample package — “Skylark” (4 KB)</button></div>
           <div id="report"></div>
@@ -263,17 +284,14 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
   f.addEventListener('input', updatePreview);
   f.addEventListener('change', updatePreview);
 
-  async function usePackage(filename, buf) {
-    form.pkg = { filename, dataBase64: b64(buf) };
+  async function usePackage(filename, file) {
     $('#dropTitle', root).textContent = filename;
-    $('#dropSub', root).textContent = `${bytes(buf.byteLength)} · inspecting…`;
-    try {
-      form.report = await api.publishing.inspect(filename, form.pkg.dataBase64);
-    } catch (err) {
-      form.report = { ok: false, errors: [err.message], warnings: [], files: [], fileCount: 0, sizeBytes: buf.byteLength };
-    }
+    $('#report', root).replaceChildren();
+    const staged = stageBuild(form, filename, file, $('#dropSub', root));
+    updatePreview();
+    if (!await staged) return;
     const r = form.report;
-    $('#dropSub', root).textContent = `${bytes(buf.byteLength)} compressed · ${r.fileCount} files`;
+    $('#dropSub', root).textContent = `${bytes(file.size)} compressed · ${r.fileCount} files`;
     $('#report', root).innerHTML = `<div class="report ${r.ok ? 'ok' : 'bad'}">
       <div class="rep-h">${r.ok ? '✓ Package is valid' : '✕ Package has problems'}</div>
       <ul>
@@ -294,7 +312,8 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
 
   $('#pkgInput', root).addEventListener('change', async (e) => {
     const file = e.target.files[0];
-    if (file) await usePackage(file.name, await readAs(file, 'buffer'));
+    e.target.value = '';
+    if (file) await usePackage(file.name, file);
   });
   const drop = $('#drop', root);
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -302,10 +321,10 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
   drop.addEventListener('drop', async (e) => {
     e.preventDefault(); drop.classList.remove('over');
     const file = e.dataTransfer.files[0];
-    if (file) await usePackage(file.name, await readAs(file, 'buffer'));
+    if (file) await usePackage(file.name, file);
   });
   $('#useSample', root).onclick = async () => {
-    const buf = await (await fetch('/creator/skylark-1.0.0.zip')).arrayBuffer();
+    const sample = await (await fetch('/creator/skylark-1.0.0.zip')).blob();
     if (!val('shortDescription')) f.elements.shortDescription.value = 'Fold a paper plane and ride the evening thermals between sandstone cliffs. One button, endless sky.';
     if (!val('description')) f.elements.description.value = 'Skylark is a tiny one-button flight game, vibe-coded in an afternoon.\n\nHold to climb, release to glide, and see how far the wind will carry you. Your best flight is saved to your Vibe-Games account.';
     if (!pickedTools().length) $$('#toolPick input', root).forEach((i) => { i.checked = i.value === 'claude-code'; });
@@ -314,7 +333,7 @@ Platform.game.onExit(() =&gt; Platform.storage.save('save', state));</code></pre
     if (!val('tags')) f.elements.tags.value = 'Arcade, Casual, Minimalist, Score Attack';
     if (!val('developerName')) f.elements.developerName.value = 'Afternoon Games';
     f.elements.price.value = '299';
-    await usePackage('skylark-1.0.0.zip', buf);
+    await usePackage('skylark-1.0.0.zip', sample);
   };
   root.querySelector('.tag-suggest').onclick = (e) => {
     const t = e.target.dataset.addtag; if (!t) return;
@@ -605,7 +624,7 @@ function openUpdate(g, onDone) {
   modal(`<form class="upd" id="updForm" novalidate>
     <div class="co-head"><h3>Update ${esc(g.title)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
     <p class="muted small">Currently live: v${esc(g.currentVersion)}. Versions are immutable — the new build gets its own signed, cache-forever URL.</p>
-    <label class="drop" id="updDrop"><input type="file" accept=".zip,.html,.htm" hidden id="updFile"><div class="drop-ico">${icons.box}</div><div><b id="updDropT">Drop the new build (.zip)</b><small id="updDropS">Same format as a new game.</small></div></label>
+    <label class="drop" id="updDrop"><input type="file" accept=".zip,.html,.htm" hidden id="updFile"><div class="drop-ico">${icons.box}</div><div><b id="updDropT">Drop the new build (.zip)</b><small id="updDropS">Up to 1 GB (2 GB extracted).</small></div></label>
     ${sample ? `<div class="pub-sample">${sample}</div>` : ''}
     <div id="updReport"></div>
     <div class="fgrid" style="margin-top:12px">
@@ -618,17 +637,18 @@ function openUpdate(g, onDone) {
     onMount(el, close) {
       el.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       const f = el.querySelector('#updForm');
-      const use = async (name, buf) => {
-        upd.pkg = { filename: name, dataBase64: b64(buf) };
+      const use = async (name, file) => {
+        el.querySelector('#updGo').disabled = true;
+        el.querySelector('#updReport').replaceChildren();
         el.querySelector('#updDropT').textContent = name;
-        try { upd.report = await api.publishing.inspect(name, upd.pkg.dataBase64); } catch (err) { upd.report = { ok: false, errors: [err.message], warnings: [] }; }
+        if (!await stageBuild(upd, name, file, el.querySelector('#updDropS'))) return;
         const r = upd.report;
         el.querySelector('#updDropS').textContent = r.ok ? `${r.fileCount} files · ${bytes(r.sizeBytes)} · manifest v${r.manifest?.version ?? '?'}` : 'Package has problems';
         el.querySelector('#updReport').innerHTML = r.ok ? '' : `<div class="report bad"><ul>${r.errors.map((x) => `<li class="err">${esc(x)}</li>`).join('')}</ul></div>`;
         if (r.ok && r.manifest?.version && r.manifest.version !== cur) f.elements.version.value = r.manifest.version;
         el.querySelector('#updGo').disabled = !r.ok;
       };
-      el.querySelector('#updFile').onchange = async (e) => { const file = e.target.files[0]; if (file) use(file.name, await readAs(file, 'buffer')); };
+      el.querySelector('#updFile').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) use(file.name, file); };
       // drag & drop onto the drop area (clicking it opens the file picker)
       const drop = el.querySelector('#updDrop');
       drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -636,14 +656,14 @@ function openUpdate(g, onDone) {
       drop.addEventListener('drop', async (e) => {
         e.preventDefault(); drop.classList.remove('over');
         const file = e.dataTransfer?.files?.[0];
-        if (file) use(file.name, await readAs(file, 'buffer'));
+        if (file) use(file.name, file);
       });
       // a file dropped anywhere else in the dialog shouldn't make the browser open it
       el.addEventListener('dragover', (e) => e.preventDefault());
       el.addEventListener('drop', (e) => e.preventDefault());
       el.querySelector('#updSample')?.addEventListener('click', async () => {
         f.elements.notes.value = 'The dusk update: Skylark now flies at sunset, and there is a new achievement — High Flyer — for flying 1,000 metres.';
-        use('skylark-1.1.0.zip', await (await fetch('/creator/skylark-1.1.0.zip')).arrayBuffer());
+        use('skylark-1.1.0.zip', await (await fetch('/creator/skylark-1.1.0.zip')).blob());
       });
       f.onsubmit = async (e) => {
         e.preventDefault();

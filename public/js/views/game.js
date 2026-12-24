@@ -24,7 +24,8 @@ export async function render(root, [id], query) {
   const buyBlock = () => {
     const owned = state.owned.has(g.id);
     const wished = state.wishlist.has(g.id);
-    let html = '';
+    let html = g.version?.sizeBytes > 100 * 1024 ** 2
+      ? `<p class="muted">Full game · ${bytes(g.version.sizeBytes)}. First launch may take longer. Offline download available in Library.</p>` : '';
     if (g.listing && g.listing !== 'live' && !owned) {
       return `<div class="buy-box"><div class="bb-title">${g.listing === 'removed' ? 'No longer available' : 'Not on sale yet'}</div><div class="bb-row"><span class="muted">${g.listing === 'removed' ? 'This game was taken off the store. Players who bought it can still play it.' : 'This game is waiting for review, so it isn’t on sale yet.'}</span>${g.canUpdate || state.creator.admin ? `<a class="btn btn-play btn-lg" href="/play/${esc(g.id)}" data-link>${icons.play} Play it</a>` : ''}</div></div>`;
     }
@@ -36,13 +37,13 @@ export async function render(root, [id], query) {
     }
     if (owned) {
       html += `<div class="buy-box owned-box"><div class="bb-title">${esc(g.title)} is in your Library</div>
-        <div class="bb-row"><span class="muted">${g.play.playtimeSeconds ? `${hours(g.play.playtimeSeconds)} on record · last played ${ago(g.play.lastPlayedAt).toLowerCase()}` : 'Never played. It launches in about a second.'}</span>
+        <div class="bb-row"><span class="muted">${g.play.playtimeSeconds ? `${hours(g.play.playtimeSeconds)} on record · last played ${ago(g.play.lastPlayedAt).toLowerCase()}` : 'Never played.'}</span>
         <div class="bb-actions"><a class="btn btn-ghost" href="/library/${esc(g.id)}" data-link>View in Library</a><a class="btn btn-play btn-lg" href="/play/${esc(g.id)}" data-link>${icons.play} Play</a></div></div></div>`;
       return html;
     }
     if (g.demo) {
-      html += `<div class="buy-box demo-box"><div class="bb-title">Try ${esc(g.title)} instantly</div>
-        <div class="bb-row"><span class="muted">No download, no install. A ${g.demo.minutes}-minute demo, and your progress carries over if you ${g.priceCents ? 'buy' : 'keep it'}.</span>
+      html += `<div class="buy-box demo-box"><div class="bb-title">Try ${esc(g.title)}</div>
+        <div class="bb-row"><span class="muted">No installation required. A ${g.demo.minutes}-minute demo, and your progress carries over if you ${g.priceCents ? 'buy' : 'keep it'}.</span>
         <a class="btn btn-demo btn-lg" href="/play/${esc(g.id)}?demo=1" data-link>${icons.play} Try demo</a></div></div>`;
     }
     html += `<div class="buy-box"><div class="bb-title">${g.priceCents ? 'Buy' : 'Get'} ${esc(g.title)}</div>
@@ -111,7 +112,7 @@ export async function render(root, [id], query) {
           <h3>Runtime &amp; requirements</h3>
           <div class="req">
             <div><span>Runs on</span><b>Vibe-Games Runtime 1.x. Web today, desktop app soon</b></div>
-            <div><span>Install</span><b>None. Streams instantly, then cached${g.version ? ` · ${bytes(g.version.sizeBytes)} package` : ''}</b></div>
+            <div><span>Install</span><b>None. Loads in your browser${g.version ? ` · ${bytes(g.version.sizeBytes)} package` : ''}</b></div>
             <div><span>Graphics</span><b>${(g.version?.runtime?.features ?? ['canvas2d']).map((f) => ({ canvas2d: 'Canvas 2D', webgl2: 'WebGL 2', webgpu: 'WebGPU', webaudio: 'Web Audio', dom: 'HTML/CSS', wasm: 'WebAssembly' }[f] ?? f)).join(' · ')}</b></div>
             <div><span>Input</span><b>${(g.version?.input?.length ? g.version.input : ['keyboard', 'mouse']).map((i) => i[0].toUpperCase() + i.slice(1)).join(' · ')}</b></div>
             <div><span>Browser</span><b>Any current Chromium, Firefox or Safari</b></div>

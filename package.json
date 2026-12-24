@@ -14,6 +14,8 @@
     "build:sample": "node scripts/build-sample.js",
     "test:e2e": "node scripts/e2e.mjs",
     "test:ranking": "node scripts/test-ranking.mjs",
+    "test:uploads": "node scripts/test-uploads.mjs",
+    "test:assets": "node scripts/test-assets.mjs",
     "test:features": "node scripts/test-features.mjs",
     "test:content": "node scripts/test-content.mjs",
     "test:media": "node scripts/test-media.mjs",
@@ -25,6 +27,7 @@
     "restore": "node scripts/backup.mjs --restore"
   },
   "dependencies": {
-    "pg": "^8.23.0"
+    "pg": "^8.23.0",
+    "yauzl": "^3.4.0"
   }
 }

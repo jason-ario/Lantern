@@ -41,6 +41,10 @@ export function hashDir(dir) {
     }
   };
   walk(dir);
+  return buildInfo(files);
+}
+
+export function buildInfo(files) {
   files.sort((a, b) => a.path.localeCompare(b.path));
   const sizeBytes = files.reduce((s, f) => s + f.size, 0);
   // Build hash = hash of the file list; identifies a build independent of version label.
@@ -74,8 +78,10 @@ export function readZip(buf) {
   let off = buf.readUInt32LE(eocd + 16);
   if (count > MAX_FILES) throw new Error('Too many files in package');
   const entries = [];
+  let remaining = MAX_PACKAGE_BYTES * 2;
   for (let n = 0; n < count; n++) {
     if (buf.readUInt32LE(off) !== 0x02014b50) throw new Error('Corrupt zip central directory');
+    const expanded = buf.readUInt32LE(off + 24);
     const method = buf.readUInt16LE(off + 10);
     const compSize = buf.readUInt32LE(off + 20);
     const nameLen = buf.readUInt16LE(off + 28);
@@ -89,17 +95,20 @@ export function readZip(buf) {
     const lExtraLen = buf.readUInt16LE(localOff + 28);
     const start = localOff + 30 + lNameLen + lExtraLen;
     const raw = buf.subarray(start, start + compSize);
+    if (expanded > remaining) throw new Error('Expanded package too large for inline upload');
     let data;
     if (method === 0) data = raw;
-    else if (method === 8) data = zlib.inflateRawSync(raw, { maxOutputLength: MAX_PACKAGE_BYTES });
+    else if (method === 8) data = zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, Math.min(remaining, MAX_PACKAGE_BYTES)) });
     else throw new Error(`Unsupported compression in ${name}`);
+    if (data.length !== expanded) throw new Error("Invalid file size");
+    remaining -= data.length;
     entries.push({ name, data });
   }
   return entries;
 }
 
 // Normalise zip entries: strip a single top-level folder, reject unsafe paths.
-function normaliseEntries(entries) {
+export function normaliseEntries(entries) {
   const clean = entries.filter((e) => !e.name.startsWith('__MACOSX/') && !e.name.endsWith('.DS_Store'));
   const tops = new Set(clean.map((e) => e.name.split('/')[0]));
   const hasRootManifest = clean.some((e) => e.name === 'manifest.json' || e.name === 'index.html');
@@ -109,7 +118,7 @@ function normaliseEntries(entries) {
     if (!SAFE_PATH.test(name) || name.split('/').some((s) => s === '..' || s === '') || name.startsWith('/')) {
       throw new Error(`Unsafe file path in package: ${e.name}`);
     }
-    return { name, data: e.data };
+    return { ...e, name };
   });
 }
 
@@ -121,6 +130,10 @@ export function inspectPackage(filename, buf) {
   } else {
     entries = normaliseEntries(readZip(buf));
   }
+  return describePackage(entries);
+}
+
+export function describePackage(entries) {
   const manifestEntry = entries.find((e) => e.name === 'manifest.json');
   let manifest = null;
   if (manifestEntry) {
@@ -136,11 +149,12 @@ export function inspectPackage(filename, buf) {
   }
   const errors = validateManifest(manifest);
   if (manifest && !entries.some((e) => e.name === manifest.entry)) errors.push(`Entry file ${manifest.entry} not found in package`);
-  const html = entries.find((e) => e.name === manifest?.entry)?.data.toString('utf8') ?? '';
-  const usesSdk = /platform-sdk\.js/.test(html);
+  const entry = entries.find((e) => e.name === manifest?.entry);
+  const html = entry?.data?.toString('utf8') ?? '';
+  const usesSdk = entry?.usesSdk ?? /platform-sdk\.js/.test(html);
   if (!usesSdk) warnings.push('Entry does not load /sdk/v1/platform-sdk.js — saves and achievements will be unavailable.');
-  const sizeBytes = entries.reduce((s, e) => s + e.data.length, 0);
-  return { ok: errors.length === 0, errors, warnings, manifest, files: entries.map((e) => ({ path: e.name, size: e.data.length })), sizeBytes, usesSdk, entries };
+  const sizeBytes = entries.reduce((s, e) => s + (e.size ?? e.data.length), 0);
+  return { ok: errors.length === 0, errors, warnings, manifest, files: entries.map((e) => ({ path: e.name, size: e.size ?? e.data.length })), sizeBytes, usesSdk, entries };
 }
 
 export function installPackage(gameId, version, entries, manifest) {

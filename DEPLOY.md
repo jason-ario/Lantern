@@ -17,6 +17,7 @@ Vibe-Games is one Node process with no dependencies. It needs **Node 22+** and, 
 | `REQUIRE_APPROVAL` | on (off in open local dev) | New games and updates wait in the admin review queue. Admins can also switch this in **Admin → Settings**. |
 | `STRIPE_TAX` | off | `1` turns on Stripe Tax for Checkout (register your tax obligations in Stripe first). |
 | `STRIPE_PLATFORM_COUNTRY` | `US` | Country of your Stripe account. From the US, UK, EEA, Canada or Switzerland you can pay creators in any of those regions; from anywhere else, only creators in the same country. |
+| `DIRECT_GAME_ASSETS` | Automatic for R2 | Set to `0` to keep game delivery on the app or `1` to enable on another compatible S3 endpoint. See the R2 setup below. |
 | `TRAILER_MAX_MB` | `200` | Largest store-page trailer (MP4/WebM) a creator can upload. Trailers are streamed to disk and copied to object storage once; mind your disk size. |
 | `REFUND_WINDOW_DAYS` / `REFUND_MAX_PLAY_MINUTES` | `14` / `120` | Player self-serve refund rule. Keep it in line with the Refund Policy text (`public/js/legal.js`). |
 | `ADSENSE_CLIENT` | *(none)* | Your AdSense publisher ID (`ca-pub-…`). On its own it only publishes `/ads.txt` and the ownership tag, so Google can verify and review the site. |
@@ -199,3 +200,39 @@ Create a project in Sentry (platform: Node.js), copy its DSN into `SENTRY_DSN`. 
 - Offline saves use last-write-wins when they sync.
 - Games in local (offline) mode can't use `<script type="module">` or `eval`. Classic scripts, WASM, workers, images and audio all work.
 - Without `STRIPE_SECRET_KEY` the checkout is the fake wallet, and without `GAMES_ORIGIN` games share the store's domain. They are still sandboxed either way.
+
+## Large game uploads
+
+Run one web instance with Node 22 or later. Use HTTPS (or localhost for development) and allow 8 MiB PUT bodies. The browser checks each part and the server stages it under DATA_DIR/staging. Inactive uploads expire after 24 hours at the next hourly sweep. A different file replaces that creator’s staged upload.
+
+Size the persistent disk **before rollout**. Allow at least 3 GiB free per simultaneous maximum-size inspection plus headroom for the database, media, and all installed versions. The Blueprint proposes a 10 GB disk. Check the actual disk and pricing on existing services. R2 backs up published builds and can serve large assets directly. The server retains a local copy. Publishing returns after local installation while the backup runs in the background. Startup backfill retries missing objects.
+
+By default uploads go through the app. For direct browser PUTs to a private R2 or S3 bucket, configure the S3 variables above, allow PUT from the exact platform origin in bucket CORS (allow Content-Type), permit the service to read, write and delete objects under staging/, and expire that prefix after one day to remove abandoned parts. Set DIRECT_PACKAGE_UPLOADS=1 and restart. The server issues 15-minute URLs for individual parts, retrieves each part for verification and local staging, and deletes the temporary object. Failed direct transfers retry through the app. Test from the deployed origin and confirm PUTs reach the bucket before relying on direct uploads.
+
+## Direct game asset delivery from Cloudflare R2
+
+Keep the bucket **private**. It can contain database backups. Use the existing S3 credentials, bucket name and R2 API endpoint (`https://<account-id>.r2.cloudflarestorage.com`), with region `auto`. Direct downloads are independent of direct uploads.
+
+In R2 → bucket → Settings → CORS, add the following read rule to the existing array. Preserve any existing PUT rule for uploads. The wildcard accommodates the sandboxed game's opaque origin. Each download still requires a signed URL.
+
+```json
+[
+  {
+    "AllowedOrigins": ["*"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range"],
+    "ExposeHeaders": ["Content-Range", "Accept-Ranges", "ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+After deployment, open a published game with DevTools Network open and caching disabled. For a supported file of at least 1 MiB (such as .data, .pck, .wasm, .glb or .mp4), expect a 307 from /games/ followed by a 200 or 206 from R2. Treat the destination URL as a temporary credential. Avoid copying it into logs or tickets. For a command-line check, use GET rather than HEAD and omit the Location header from output.
+
+```sh
+curl --silent --range 0-0 --output /dev/null --write-out '%{http_code}\n' 'https://<games-host>/games/<id>/<version>/<asset>'
+```
+
+The server checks one byte before redirecting, caches success for five minutes and retries failed checks after 30 seconds. Missing objects, incompatible MIME types, CORS issues or probe timeouts keep delivery on the app when a local copy exists. Older R2 objects stored as application/octet-stream may need their Content-Type updated to match server/mime.js. HTML, JavaScript, the game entry file and small files stay on the app. If R2 fails after a redirect, the browser can see an error until the redirect expires. Set DIRECT_GAME_ASSETS=0 and restart to disable new redirects.
+
+Render still handles initial requests, backup transfers and local responses. R2 handles the redirected bytes. R2 storage and request charges can still apply.

@@ -7,7 +7,7 @@ passes the package check and works for paying players, online and offline.
 ## Package
 
 - The game is a plain folder of static files, zipped with `manifest.json` and
-  the entry HTML at the top level of the zip. Max 50 MB, max 2,000 files.
+  the entry HTML at the top level of the zip. Max 1 GB ZIP, 2 GB extracted, 2,000 files.
 - `manifest.json`:
   ```json
   {

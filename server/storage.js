@@ -2,7 +2,7 @@
 // Works with any S3-compatible service: Cloudflare R2, AWS S3, Backblaze B2…
 // When S3_BUCKET is not set, everything stays on the local disk (DATA_DIR) as before.
 //
-// Uploads are written to local disk first (the server serves from there) and
+// Installed builds are retained on local disk for fallback and
 // copied to the bucket. A fresh server with an empty disk (new deploy, lost disk)
 // pulls files back from the bucket on first request.
 //
@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MIME } from './mime.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { S3_BUCKET, S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } from './config.js';
@@ -20,12 +21,13 @@ const sha256hex = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const hmac = (k, s) => crypto.createHmac('sha256', k).update(s).digest();
 const encKey = (key) => key.split('/').map((s) => encodeURIComponent(s)).join('/');
 
-async function s3(method, key, body = null, contentType = '') {
+async function s3(method, key, body = null, contentType = '', digest, length) {
   const url = new URL(`${S3_ENDPOINT.replace(/\/+$/, '')}/${S3_BUCKET}/${encKey(key)}`);
   const amzDate = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const day = amzDate.slice(0, 8);
-  const payloadHash = sha256hex(body ?? '');
+  const payloadHash = digest ?? sha256hex(body ?? '');
   const headers = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate };
+  if (method === 'PUT' && key.startsWith('packages/')) headers['cache-control'] = 'public, max-age=31536000, immutable';
   if (contentType) headers['content-type'] = contentType;
   const names = Object.keys(headers).sort();
   const canonical = [method, url.pathname, '', ...names.map((n) => `${n}:${headers[n]}`), '', names.join(';'), payloadHash].join('\n');
@@ -35,7 +37,8 @@ async function s3(method, key, body = null, contentType = '') {
   const signature = crypto.createHmac('sha256', kSigning).update(toSign).digest('hex');
   const auth = `AWS4-HMAC-SHA256 Credential=${S3_ACCESS_KEY_ID}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
   const { host, ...send } = headers;
-  return fetch(url, { method, headers: { ...send, Authorization: auth }, body: body ?? undefined });
+  if (digest) send["content-length"] = String(length);
+  return fetch(url, { method, ...(digest ? { duplex: "half" } : {}), headers: { ...send, Authorization: auth }, body: body ?? undefined });
 }
 
 export async function putObject(key, buf, contentType = 'application/octet-stream') {
@@ -62,7 +65,7 @@ export async function putDir(localDir, prefix, { skip } = {}) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) await walk(p);
       else if (e.name.startsWith('.') || skip?.(p)) continue;
-      else { await putObject(`${prefix}/${path.relative(localDir, p).split(path.sep).join('/')}`, fs.readFileSync(p)); n++; }
+      else { await putFile(p, `${prefix}/${path.relative(localDir, p).split(path.sep).join('/')}`); n++; }
     }
   };
   await walk(localDir);
@@ -72,7 +75,14 @@ export async function putDir(localDir, prefix, { skip } = {}) {
 // Upload one local file (e.g. a store-page trailer).
 export async function putFile(localFile, key, contentType) {
   if (!storageEnabled()) return false;
-  return putObject(key, fs.readFileSync(localFile), contentType);
+  if (key.startsWith('packages/')) contentType ??= MIME[path.extname(key).toLowerCase()];
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(localFile)) hash.update(chunk);
+  const res = await s3('PUT', key, fs.createReadStream(localFile), contentType ?? 'application/octet-stream',
+    hash.digest('hex'), fs.statSync(localFile).size);
+  await res.body?.cancel();
+  if (!res.ok) throw new Error(`Storage upload failed (${res.status}) for ${key}`);
+  return true;
 }
 
 export async function hasObject(key) {
@@ -130,11 +140,50 @@ export async function backfillDir(localDir, prefix, { concurrency = 6 } = {}) {
       out.checked++;
       try {
         if (await hasObject(key)) continue;
-        await putObject(key, fs.readFileSync(file));
+        await putFile(file, key);
         out.uploaded++;
       } catch { out.failed++; }
     }
   };
   await Promise.all(Array.from({ length: concurrency }, worker));
   return out;
+}
+
+// Short-lived signed operations on a private bucket. PUT binds the Blob length.
+export const directUploads = storageEnabled() && process.env.DIRECT_PACKAGE_UPLOADS === '1';
+export const uploadOrigin = directUploads ? new URL(S3_ENDPOINT).origin : '';
+export const chunkUrl = (key, length) => presign('PUT', key, 900, length);
+export const downloadUrl = key => presign('GET', key, 3600);
+
+function presign(method, key, expires, length) {
+  const url = new URL(`${S3_ENDPOINT.replace(/\/+$/, '')}/${S3_BUCKET}/${encKey(key)}`);
+  const date = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const day = date.slice(0, 8);
+  const scope = `${day}/${S3_REGION}/s3/aws4_request`;
+  const names = method === 'PUT' ? 'content-length;host' : 'host';
+  const signed = (method === 'PUT' ? `content-length:${length}\n` : '') + `host:${url.host}\n`;
+  url.search = new URLSearchParams({
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${S3_ACCESS_KEY_ID}/${scope}`,
+    'X-Amz-Date': date,
+    'X-Amz-Expires': String(expires),
+    'X-Amz-SignedHeaders': names,
+  });
+  const canonical = [method, url.pathname, url.search.slice(1), signed, names, 'UNSIGNED-PAYLOAD'].join('\n');
+  const signing = hmac(hmac(hmac(hmac(`AWS4${S3_SECRET_ACCESS_KEY}`, day), S3_REGION), 's3'), 'aws4_request');
+  const sig = hmac(signing, ['AWS4-HMAC-SHA256', date, scope, sha256hex(canonical)].join('\n'));
+  url.searchParams.set('X-Amz-Signature', sig.toString('hex'));
+  return url.href;
+}
+
+export async function readChunk(key) {
+  const res = await s3('GET', key);
+  if (!res.ok) { await res.body?.cancel(); throw new Error('Cannot retrieve uploaded part'); }
+  return Readable.fromWeb(res.body);
+}
+
+export async function deleteChunk(key) {
+  const res = await s3('DELETE', key);
+  await res.body?.cancel();
+  if (!res.ok) throw new Error('Cannot delete staged part');
 }

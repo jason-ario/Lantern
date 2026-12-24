@@ -24,9 +24,9 @@ function mediaFor(id) {
   return { cover: `${base}/cover.svg`, header: `${base}/header.svg`, hero: `${base}/hero.svg`, screenshots: shots };
 }
 
-export function createVersion({ gameId, pkgDir, pkgVersion, placeholder = false, notes, releasedAt }) {
+export function createVersion({ gameId, pkgDir, pkgVersion, prepared, placeholder = false, notes, releasedAt }) {
   const manifest = readManifest(pkgDir, pkgVersion);
-  const { files, sizeBytes, buildHash } = hashDir(packageDir(pkgDir, pkgVersion));
+  const { files, sizeBytes, buildHash } = prepared ?? hashDir(packageDir(pkgDir, pkgVersion));
   const version = placeholder ? '0.0.1-placeholder' : manifest.version;
   const { signature } = signBuild({ gameId, version, entry: manifest.entry, buildHash, files });
   return db.insert('gameVersions', {

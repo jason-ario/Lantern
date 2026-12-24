@@ -113,13 +113,15 @@ async function doInstall(gameId, onProgress = () => {}, expectVersion = null) {
   return { version: manifest.version, previous, downloadedBytes: downloaded, reusedFiles: reused, totalBytes: total, fileCount: manifest.files.length };
 }
 
-// Bring every downloaded game up to date in the background (like a launcher does on start).
-// Returns [{ gameId, ok, version?, error? }]; failures are reported, never swallowed.
+// Large builds are available on demand in Library. Avoid racing online
+// play with a second download of every asset.
+export const canAutoDownload = g => g.version?.sizeBytes <= 100 * 1024 ** 2;
+
 export async function autoUpdate(games, { onResult = () => {} } = {}) {
   if (!supported()) return [];
   const out = [];
   for (const g of games) {
-    if (status(g) !== 'update' || installing(g.id)) continue;
+    if (!canAutoDownload(g) || status(g) !== 'update' || installing(g.id)) continue;
     try { const r = await install(g.id, { expectVersion: g.version?.version }); out.push({ gameId: g.id, ok: true, version: r.version }); }
     catch (err) { out.push({ gameId: g.id, ok: false, error: err.message }); }
     onResult(out[out.length - 1]);

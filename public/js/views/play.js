@@ -66,8 +66,9 @@ export async function render(root, [id], query) {
   // 1) Installed for offline play? Bring it up to date (delta) and load the verified local copy.
   let local = null;
   if (owned && !reviewVersion && packages.installed(id)) {
-    let useLocal = true;
-    if (packages.status(g) === 'update' && !state.offline) {
+    const needsUpdate = packages.status(g) === 'update' && !state.offline;
+    let useLocal = !needsUpdate || packages.canAutoDownload(g);
+    if (needsUpdate && useLocal) {
       const from = packages.installed(id).version;
       note(`Updating ${from} → ${g.version.version}…`);
       try {
@@ -102,7 +103,7 @@ export async function render(root, [id], query) {
     }
     if (local) {
       launch.build = { ...launch.build, local: true, files: local.files, entry: local.entry, version: local.version, buildHash: local.buildHash, sizeBytes: local.sizeBytes, fileCount: local.files.length };
-    } else if (owned && packages.supported() && autoDownload()) {
+    } else if (owned && packages.supported() && autoDownload() && packages.canAutoDownload(g)) {
       packages.install(id).catch(() => {}); // cache in the background for next time / offline
     }
   } catch (err) {

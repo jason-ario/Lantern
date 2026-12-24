@@ -65,7 +65,9 @@ my-game/
 | `input`, `runtime` | no | Informational for now. |
 
 Limits:
-- Up to 50 MB and 2,000 files.
+- Up to 1 GB per upload (1,073,741,824 bytes), 2 GB extracted, 2,000 entries including folders, and 1 MB for manifest.json.
+- If interrupted, select the same file again within 24 hours. Only one staged build per creator is kept. Selecting a different build replaces it.
+- For faster launches, compress assets and load levels on demand. Players can download builds over 100 MB manually from their Library for offline play. Browser memory and storage limits apply.
 - File paths may use `A–Z a–z 0–9 . _ - /` and spaces.
 - Published versions are immutable.
 
