@@ -1,6 +1,6 @@
 import { configurePasses, passEvent } from './passes.js';
 import { samples } from '../public/js/stream-samples.js';
-import { configureStreams } from './streams.js';
+import { configureStreams, giftAudience } from './streams.js';
 // PLATFORM SERVICES (REST API)
 // Handlers are grouped by the service they'd become in production:
 // identity, catalog, commerce, library/entitlements, runtime sessions,
@@ -287,7 +287,7 @@ route('GET','/api/admin/reviews',({session,url})=>{
   return {total:all.length,rows:all.slice(offset,offset+30)};
 });
 
-configurePasses({route,fail,limit,samples,publicStreams});
+configurePasses({giftAudience,route,fail,limit,samples,publicStreams});
 configureStreams({route,requireAdmin,samples,
   catalog:()=>db.all('games').filter(storeListed),
   studioName:id=>db.get('developers',id)?.name,policy:streamPolicy,publicStreams,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,

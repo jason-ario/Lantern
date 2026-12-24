@@ -13,7 +13,7 @@ const db=await import('../server/db.js');
 const {configurePasses,hasPass,passEvent}=await import('../server/passes.js');
 const {verifyWebhook}=await import('../server/payments.js');
 const routes={};
-configurePasses({route:(method,path,handler)=>routes[path]=handler,limit(){},fail(status){throw Error(String(status))}});
+configurePasses({giftAudience:()=>['a','b'],route:(method,path,handler)=>routes[path]=handler,limit(){},fail(status){throw Error(String(status))}});
 let request;
 globalThis.fetch=async(url,{body})=>{
   request=Object.fromEntries(body);
@@ -64,6 +64,20 @@ try{
   assert.ok(hasPass('friend','dev'));
   event('charge.refunded',{metadata:session.metadata,refunded:true});
   assert.equal(hasPass('friend','dev'),false);
+  for(const id of ['a','b'])db.insert('users',{id});
+  await routes['/api/passes/buy']({user,body:{...body,gift:true,room:'room',quantity:2}});
+  assert.equal(request['line_items[0][quantity]'],'2');
+  assert.equal(request['payment_intent_data[transfer_data][amount]'],'898');
+  session.metadata.passId=request['metadata[passId]'];
+  event('checkout.session.completed',session);
+  assert.ok(!hasPass('a','dev'));
+  session.amount_subtotal=998;
+  event('checkout.session.completed',session);
+  event('checkout.session.completed',session);
+  assert.ok(hasPass('a','dev') && hasPass('b','dev'));
+  assert.equal(db.filter('passes',p=>p.batch===session.metadata.passId).length,1);
+  event('charge.refunded',{metadata:session.metadata,refunded:true});
+  assert.ok(!hasPass('a','dev') && !hasPass('b','dev'));
   console.log('PASS mocked Checkout, signed renewals, duplicate events, cancellation, gift and refund');
 }finally{
   await db.close();

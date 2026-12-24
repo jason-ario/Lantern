@@ -172,13 +172,33 @@ try {
   console.log('PASS channel membership, chat badge and single-use gifts');
   assert.equal(result.chat[0].text, 'hello');
   assert.equal(result.segment.seq, 1);
+  const [sender,one,two,three]=[client(),client(),client(),client()];
+  const audience=[sender,one,two,three,api,other,three];
+  for(const [i,viewer] of audience.entries()){
+    if(i<4)await viewer('POST','auth/signup',{...credentials,email:'viewer'+i+'@example.com'});
+    await viewer('GET','streams/'+id+'?viewer='+String(i).repeat(36));
+  }
+  await one('POST','streams/'+id+'/chat',{text:'hello there'});
+  const msg=(await sender('GET','streams/'+id)).chat.at(-1);
+  assert.ok(msg.giftable && !msg.author);
+  const drop={...offer,gift:true,room:id,quantity:1,message:msg.id};
+  await sender('POST','passes/buy',{...drop,message:'bogus'},409);
+  await sender('POST','passes/buy',drop);
+  await sender('POST','passes/buy',drop,409);
+  assert.ok((await one('GET','streams/'+id)).member);
+  delete drop.message;
+  await sender('POST','passes/buy',{...drop,quantity:3},409);
+  await sender('POST','passes/buy',{...drop,quantity:2});
+  for(const viewer of [two,three])assert.ok((await viewer('GET','streams/'+id)).member);
+  assert.equal((await sender('GET','passes')).passes.length,3);
+  console.log('PASS direct chat and unique active viewer gifts');
   const cmd=(action,extra={})=>api('POST','admin/streams/'+id,{action,...extra});
   await cmd('feature');
   assert.ok((await api('GET','admin/streams')).sessions[0].featured);
   await cmd('lock');
   await other('POST','streams/'+id+'/chat',{text:'blocked'},403);
   await cmd('removeMessage',{message:result.chat[0].id});
-  assert.equal((await api('GET','streams/'+id)).chat.length,0);
+  assert.equal((await api('GET','streams/'+id)).chat.length,1);
   await cmd('unlock');
   await cmd('stop');
   const offlineCreator=(await other('GET','channels')).find(c=>c.id===before.user.id);

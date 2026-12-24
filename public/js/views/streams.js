@@ -62,7 +62,7 @@ function poll(root, id, preview = false) {
           (video.getBoundingClientRect().bottom > 0 &&
             video.getBoundingClientRect().top < innerHeight))
       ) {
-        const { segment, chat: rows, locked, viewers } = await service.poll(id, seq,viewer);
+        const { segment, chat: rows, locked, viewers, member } = await service.poll(id, seq,viewer);
         if (closed) return;
         if (segment) {
           pending = segment;
@@ -70,12 +70,17 @@ function poll(root, id, preview = false) {
           if (!video.src || video.ended) play();
         }
         if (chat) {
+          const actions=root.querySelector('.passActions');
+          if(member && actions?.querySelector('.passJoin')){
+            actions.querySelector('.passJoin').outerHTML=`<a href="/profile?passes" data-link>${badge} Active</a>`;
+            toast('You received a Vibe Pass for this channel!');
+          }
           const count=root.querySelector('.watchCount');
           if(count)count.textContent=viewers+' watching';
           const input=root.querySelector('form input');
           if(input){input.disabled=locked;input.placeholder=locked?'Chat paused':'Send a message'}
           const html = rows
-            .map((row) => `<p><time>${row.time?new Date(row.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</time> ${row.member?badge:""} <b>${esc(row.name)}</b> ${esc(row.text)}</p>`)
+            .map((row) => `<p><time>${row.time?new Date(row.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</time> ${row.member?badge:""} <b>${esc(row.name)}</b> ${esc(row.text)}${row.giftable?` <button type="button" data-chat-gift="${esc(row.id)}" data-name="${esc(row.name)}" aria-label="Gift a Pass to ${esc(row.name)}">Gift a Pass</button>`:''}</p>`)
             .join('');
           if (html !== shown) {
             chat.innerHTML = shown = html;
@@ -130,7 +135,7 @@ function watchLayout(box,r,sample=false){
     <div class="chatWelcome">${sample?'Chat is available during live broadcasts.':'Welcome to '+esc(r.creator)+'’s chat.'}</div>
     ${sample?'':state.user?'<form><input autocomplete="off" aria-label="Chat message" maxlength="280" required placeholder="Send a message"><button class="btn btn-play">Chat</button></form>':'<a data-link href="/profile">Sign in to chat</a>'}
   </aside>`;
-  if(!r.mine)passActions(box.querySelector('.passActions'),sample?r.id:r.channelId,r.creator);
+  if(!r.mine)passActions(box.querySelector('.passActions'),sample?r.id:r.channelId,r.creator,sample?null:r.id);
   if(sample){
     const lines=[
       ['mossy','Is that the courtyard from the first level?'],

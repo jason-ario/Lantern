@@ -14,15 +14,64 @@ function wireCopy(box){
 }
 const giftCode=code=>`<div class="passCode"><code>${esc(code)}</code><button class="btn btn-sm" data-copy-pass>Copy code</button></div>`;
 
-export async function passActions(box,channel,name){
+function sendPasses({channel,name,room,demo},message,recipient){
+  const direct=!!message;
+  modal(`<form class="confirm passConfirm">
+    <div class="passTicket">${badge}<h3>${direct?'Gift to '+esc(recipient):'Vibe Drop'}</h3>
+      <strong>${esc(name)}</strong><p data-total></p></div>
+    ${direct?'':`<label>Random viewers <input aria-label="Number of passes" type="number" min="1" max="50" value="5" required></label>
+      <p>We’ll choose distinct signed-in viewers watching now. You, the creator and current members are excluded.</p>`}
+    <p>Each pass lasts one month and never renews. If a recipient joins before payment clears, you’ll get a spare code in Profile.</p>
+    <p>${demo?'Preview only · No charge':'Applicable taxes may be added at checkout.'}</p>
+    <p role="alert"></p>
+    <div class="co-actions"><button class="btn" type="button">Back</button>
+    <button class="btn passJoin" type="submit">${demo?'Send demo gift':'Continue to Stripe'}</button></div>
+  </form>`,{onMount(el,close){
+    const form=el.querySelector('form'),qty=form.querySelector('input'),submit=form.querySelector('[type=submit]');
+    form.querySelector('[type=button]').onclick=close;
+    const count=()=>direct?1:qty.valueAsNumber;
+    function total(){
+      form.querySelector('[data-total]').textContent=form.checkValidity()?count()+' × $4.99 = $'+(count()*499/100).toFixed(2)+' USD once':'Choose 1–50 passes';
+      form.querySelector('[role=alert]').textContent='';
+    }
+    form.oninput=total;
+    total();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled)return;
+      submit.disabled=true;
+      const quantity=count();
+      try{
+        const result=await api.passes.buy({channel,gift:true,demo,room,message,quantity});
+        if(result.url){location.assign(result.url);return}
+        close();
+        toast(direct?'Pass sent to '+esc(recipient):'Vibe Drop delivered to '+quantity+' viewers');
+      }catch(err){form.querySelector('[role=alert]').textContent=err.message;submit.disabled=false}
+    };
+  }});
+}
+
+export async function passActions(box,channel,name,room){
   try{
     const {available,member,demo}=await api.passes.channel(channel);
     if(!available && !member)return;
     box.innerHTML=(member?`<a href="/profile?passes" data-link>${badge} Active</a>`:
       `<button class="btn btn-sm passJoin">${icons.bolt} Vibe Pass</button>`)+
       (available?'<button class="btn btn-sm" data-gift>Gift a Pass</button>':'');
+    if(room && available){
+      box.insertAdjacentHTML('beforeend','<button class="btn btn-sm" data-drop>Vibe Drop</button>');
+      const chat=box.closest('.watching').querySelector('.chatLog');
+      chat.classList.add('canGift');
+      chat.onclick=e=>{
+        const button=e.target.closest('[data-chat-gift]');
+        if(!button)return;
+        if(!state.user)return openAuth({reason:'Sign in to gift a Vibe Pass'});
+        sendPasses({channel,name,room,demo},button.dataset.chatGift,button.dataset.name);
+      };
+    }
     for(const button of box.querySelectorAll('button'))button.onclick=()=>{
-      if(!state.user)return openAuth({reason:'Sign in to support '+name,onDone:()=>passActions(box,channel,name)});
+      if(!state.user)return openAuth({reason:'Sign in to support '+name,onDone:()=>passActions(box,channel,name,room)});
+      if(button.hasAttribute('data-drop'))return sendPasses({channel,name,room,demo});
       const gift=button.hasAttribute('data-gift');
       modal(`<div class="confirm passConfirm">
         <div class="passTicket">${badge}<h3>${gift?'Gift a Pass':'Vibe Pass'}</h3>
@@ -45,7 +94,7 @@ export async function passActions(box,channel,name){
               <p>Share privately. Another account can redeem it in Profile → Vibe Passes on this server.</p>
               ${giftCode(result.code)}<button class="btn" data-done>Done</button></div>`,
               {onMount(m,done){wireCopy(m);m.querySelector('button[data-done]').onclick=done}});
-            else{toast('Demo Vibe Pass activated');passActions(box,channel,name)}
+            else{toast('Demo Vibe Pass activated');passActions(box,channel,name,room)}
           }catch(err){error(err);confirm.disabled=false}
         };
       }});
@@ -57,7 +106,7 @@ export async function passProfile(box,query){
   try{
     const {passes,supporters}=await api.passes.list();
     const status=p=>p.refunded?'Refunded':p.pending?'Awaiting checkout confirmation':p.sent?
-      (p.code?'Ready to share':'Redeemed'):(p.recurring?(p.active?'Renews':'Check payment'):
+      (p.code?'Ready to share':p.direct?'Delivered':'Redeemed'):(p.recurring?(p.active?'Renews':'Check payment'):
       p.active?'Ends':'Expired')+' · '+new Date(p.until).toLocaleDateString();
     box.innerHTML=`<summary>${icons.bolt} Vibe Passes · ${passes.filter(p=>p.active&&!p.sent).length} active
       ${supporters?' · '+supporters+' supporting your channel':''}</summary>

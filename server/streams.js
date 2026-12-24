@@ -74,6 +74,20 @@ const expire = () => {
     if (r.updated < Date.now() - (r.key ? 600000 : 25000)) rooms.delete(id);
 };
 setInterval(expire, 5000).unref();
+// Resolve a chat message or signed-in watch heartbeats without exposing a roster.
+export function giftAudience(roomId,channel,message){
+  expire();
+  const r=rooms.get(roomId);
+  if(!r?.seq || r.owner!==channel)return [];
+  if(message){
+    const author=r.chat.find(m=>m.id===message)?.author;
+    return author?[author]:[];
+  }
+  const ids=new Set();
+  for(const {time,id} of r.viewers.values())if(id && Date.now()-time<15000)ids.add(id);
+  return [...ids];
+}
+
 export function configureStreams({
   route,catalog,studioName,samples,
   requireCreator, requireAdmin, policy, publicStreams,
@@ -336,7 +350,7 @@ export function configureStreams({
   route(
     'GET',
     '/api/streams/:id',
-    ({ params, url }) => {
+    ({ params, url, user }) => {
       const r = find(params.id),
         after = Number(url.searchParams.get('after'));
       const segment = after
@@ -344,9 +358,10 @@ export function configureStreams({
         : r.segments.at(-1);
       const viewer=url.searchParams.get('viewer');
       const now=Date.now();
-      for(const [key,t] of r.viewers)if(now-t>15000)r.viewers.delete(key);
-      if(viewer&&/^[a-f0-9-]{36}$/.test(viewer)&&r.viewers.size<10000)r.viewers.set(viewer,now);
-      return { segment, chat: r.chat, locked:!!r.locked, viewers:r.viewers.size };
+      for(const [key,t] of r.viewers)if(now-t.time>15000)r.viewers.delete(key);
+      if(viewer&&/^[a-f0-9-]{36}$/.test(viewer)&&r.viewers.size<10000)r.viewers.set(viewer,{time:now,id:user?.id});
+      const chat=r.chat.map(({author,...row})=>({...row,giftable:!!author && author!==r.owner && author!==user?.id && !row.member}));
+      return { segment, chat, member:!!user && hasPass(user.id,r.owner), locked:!!r.locked, viewers:r.viewers.size };
     },
     publicRoute,
   );
@@ -358,7 +373,7 @@ export function configureStreams({
       .trim()
       .slice(0, 280);
     if (!text) fail(400, 'Enter a message');
-    r.chat.push({ id:randomUUID(), time:Date.now(), name: user.displayName, member:hasPass(user.id,r.owner), text });
+    r.chat.push({ author:user.id, id:randomUUID(), time:Date.now(), name: user.displayName, member:hasPass(user.id,r.owner), text });
     if (r.chat.length > 40) r.chat.shift();
     return { ok: true };
   });

@@ -2090,3 +2090,9 @@ body.railCompact.withChannels{--rail:62px}
 #passes form,#passes article{margin-top:15px;padding-top:15px;border-top:1px solid var(--line)}
 #passes article{justify-content:space-between}
 #passes input{width:min(320px,100%);background:#100c1c;color:white;border:1px solid var(--line);padding:10px;border-radius:8px}
+
+.chatLog [data-chat-gift]{display:none}
+.chatLog.canGift [data-chat-gift]{display:inline;color:#82edf8;background:none;border:0;cursor:pointer;font-size:12px;font-weight:600;padding:3px}
+.chatLog.canGift [data-chat-gift]:hover{text-decoration:underline}
+.passConfirm input[type=number]{width:78px;background:#141024;border:1px solid #64528e;border-radius:8px;color:white;padding:8px;margin:14px 6px 0}
+.passConfirm [role=alert]{color:#ff95c9}

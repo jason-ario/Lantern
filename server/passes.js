@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import * as db from './db.js';
 import { stripe, stripeEnabled } from './payments.js';
 import { ACCOUNT_MODE, IS_PROD, PUBLIC_URL, STRIPE_WEBHOOK_SECRET, STRIPE_TAX } from './config.js';
@@ -23,13 +23,31 @@ function issueGift(p) {
     db.update(p,{code:randomBytes(16).toString('hex'),pending:false});
 }
 
+const check=(user,channel)=>db.find('passes',p=>p.member===user && p.channel===channel &&
+    p.demo===demo && (active(p)||p.pending||(p.sub&&!p.ended)));
+
+// Select at checkout. Never lock viewers out of joining during an abandoned checkout.
+function deliver(p){
+  if(!p.recipients)return issueGift(p);
+  if(p.delivered || p.refunded)return;
+  const until=monthFromNow();
+  for(const [i,member] of p.recipients.entries()){
+    const row=i===0?p:db.insert('passes',{id:db.id('pass'),batch:p.id,channel:p.channel,
+      name:p.name,buyer:p.buyer,demo:p.demo,gift:true,createdAt:p.createdAt});
+    // Preserve the purchased value if someone joined while Stripe was open.
+    if(!db.get('users',member) || check(member,p.channel))issueGift(row);
+    else db.update(row,{pending:false,member,until,direct:true});
+  }
+  db.update(p,{delivered:true});
+}
+
 function checkout(p, account, email) {
   const form = {
     mode:p.gift?'payment':'subscription',
     success_url:PUBLIC_URL+'/profile?passes=paid',
     cancel_url:PUBLIC_URL+'/profile?passes=cancel',
     'metadata[passId]':p.id,
-    'line_items[0][quantity]':1,
+    'line_items[0][quantity]':p.quantity||1,
     'line_items[0][price_data][currency]':'usd',
     'line_items[0][price_data][unit_amount]':price,
     'line_items[0][price_data][product_data][name]':(p.gift?'Gift a Pass · ':'Vibe Pass · ')+p.name,
@@ -40,7 +58,7 @@ function checkout(p, account, email) {
   return stripe('POST','/v1/checkout/sessions',{...form,...(p.gift?{
     'payment_intent_data[metadata][passId]':p.id,
     'payment_intent_data[transfer_data][destination]':account,
-    'payment_intent_data[transfer_data][amount]':449,
+    'payment_intent_data[transfer_data][amount]':449*(p.quantity||1),
   }:{
     'line_items[0][price_data][recurring][interval]':'month',
     'subscription_data[metadata][passId]':p.id,
@@ -65,7 +83,10 @@ export function passEvent({type,data,account}) {
   }
   const p=db.get('passes',o.metadata?.passId);
   if(!p || p.demo)return;
-  if(type==='charge.refunded' && o.refunded && p.gift)db.update(p,{refunded:true,code:null});
+  if(type==='charge.refunded' && o.refunded && p.gift){
+    for(const row of db.filter('passes',x=>x===p || x.batch===p.id))
+      db.update(row,{refunded:true,code:null,pending:false});
+  }
   if(type.startsWith('customer.subscription.') && !p.gift && (!p.sub || p.sub===o.id) && !p.ended){
     if(type==='customer.subscription.deleted')db.update(p,{ended:true,stopping:true,pending:false,sub:o.id});
     else if(o.cancel_at_period_end)db.update(p,{stopping:true});
@@ -73,12 +94,10 @@ export function passEvent({type,data,account}) {
   if(p.session!==o.id)return;
   if(type==='checkout.session.expired')db.update(p,{pending:false});
   if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(type) && o.payment_status==='paid' && p.gift &&
-    o.amount_subtotal===price && o.currency==='usd')issueGift(p);
+    o.amount_subtotal===price*(p.quantity||1) && o.currency==='usd')deliver(p);
 }
 
-export function configurePasses({route,fail,limit,samples,publicStreams}) {
-  const check=(user,channel)=>db.find('passes',p=>p.member===user && p.channel===channel &&
-    p.demo===demo && (active(p)||p.pending||(p.sub&&!p.ended)));
+export function configurePasses({giftAudience,route,fail,limit,samples,publicStreams}) {
   function offer(id,session){
     const creator=db.get('users',id);
     const sample=demo && publicStreams(session).previews && samples.find(s=>s.id===id);
@@ -95,7 +114,7 @@ export function configurePasses({route,fail,limit,samples,publicStreams}) {
     supporters:db.filter('passes',p=>p.channel===user.id && active(p)).length,
     passes:db.filter('passes',p=>p.demo===demo && (p.buyer===user.id || p.member===user.id) &&
       (p.pending || p.until || p.code || p.refunded)).reverse().map(p=>({
-        id:p.id,name:p.name,until:p.until,active:active(p),sent:p.gift && p.buyer===user.id,
+        id:p.id,name:p.name,direct:p.direct,until:p.until,active:active(p),sent:p.gift && p.buyer===user.id,
         code:p.buyer===user.id?p.code:null,gift:p.gift,refunded:p.refunded,pending:p.pending,
         recurring:!!p.sub && !p.stopping, demo:p.demo
       }))
@@ -105,13 +124,31 @@ export function configurePasses({route,fail,limit,samples,publicStreams}) {
     const channel=body.channel, gift=body.gift===true;
     const target=offer(channel,session);
     if(user.guest || channel===user.id || !target || body.demo!==demo)fail(403,'This channel is unavailable for passes.');
+    let recipients;
+    if(body.room!==undefined || body.quantity!==undefined || body.message!==undefined){
+      const {room,message,quantity}=body;
+      if(!gift || typeof room!=='string' || !Number.isInteger(quantity) || quantity<1 || quantity>50 ||
+          (message!==undefined && (!message || typeof message!=='string' || quantity!==1)))
+        fail(400,'Choose 1 to 50 passes or one person in chat.');
+      const blocked=new Set([user.id,channel]);
+      for(const pass of db.all('passes'))if(pass.channel===channel && pass.demo===demo &&
+        (active(pass)||pass.pending||(pass.sub&&!pass.ended)))blocked.add(pass.member);
+      const eligible=giftAudience(room,channel,message).filter(id=>!blocked.has(id)&&db.get('users',id));
+      if(eligible.length<quantity)fail(409,message?'This person is no longer eligible.':
+        'Only '+eligible.length+' eligible viewers right now. No purchase was made.');
+      for(let i=0;i<quantity;i++){
+        const j=randomInt(i,eligible.length);
+        [eligible[i],eligible[j]]=[eligible[j],eligible[i]];
+      }
+      recipients=eligible.slice(0,quantity);
+    }
     const prev=!gift && check(user.id,channel);
     if(prev?.pending && prev.url)return {url:prev.url};
     if(prev)fail(409,'You already have a membership or checkout for this channel.');
     const p=db.insert('passes',{id:db.id('pass'),buyer:user.id,member:gift?null:user.id,
-      channel,name:target.name,gift,demo,pending:true,createdAt:db.now()});
+      channel,name:target.name,gift,demo,recipients,quantity:recipients?.length||1,pending:true,createdAt:db.now()});
     if(demo){
-      if(gift)issueGift(p);
+      if(gift)deliver(p);
       else db.update(p,{until:monthFromNow(),pending:false});
       return {code:p.code};
     }
