@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { state, toggleWishlist, onChange } from '../state.js';
 import { openAuth, requireAccount } from './auth.js';
-import { avatar, esc, logo, price, ratingLabel, tagChips, date, bytes, hours, ago, icons, toast, modal, rankBadges, compact, vibeChips, vibeTime, $, $$ } from '../ui.js';
+import { avatar, esc, logo, price, ratingLabel, tagChips, date, bytes, hours, ago, icons, toast, modal, rankBadges, gameFacts, vibeChips, vibeTime, $, $$ } from '../ui.js';
 import { storeBar, bindStoreBar } from './store.js';
 import { openCheckout } from './checkout.js';
 import { adSlot, fillAds } from '../ads.js';
@@ -19,7 +19,6 @@ export async function render(root, [id], query) {
     { img: g.media.hero, banner: true },
     ...g.media.screenshots.map((img) => ({ img })),
   ];
-  const r = ratingLabel(g.rating);
   const unlocked = g.achievements.filter((a) => a.unlockedAt).length;
 
   const buyBlock = () => {
@@ -74,9 +73,7 @@ export async function render(root, [id], query) {
         <p class="gp-short">${esc(g.shortDescription)}</p>
         ${g.rank?.badges?.length ? `<div class="gp-badges">${rankBadges(g, 3)}</div>` : ''}
         <dl class="gp-facts">
-          <dt>All reviews</dt><dd><span class="${r.cls}">${r.label}</span>${g.rating ? ` <span class="muted">(${g.rating.count.toLocaleString()})</span>` : ''}</dd>
-          ${g.rank && g.rank.status !== 'new' && g.rank.players >= 10 ? `<dt>Players</dt><dd>${compact(g.rank.players)} this month · ~${g.rank.medianMinutes} min typical</dd>` : ''}
-          <dt>Release date</dt><dd>${date(g.releaseDate)}${g.status === 'coming_soon' ? ' <span class="soon-pill">Upcoming</span>' : ''}</dd>
+          ${gameFacts(g)}
           <dt>Developer</dt><dd><a href="/creators/${encodeURIComponent(g.developer?.id ?? '')}" data-link>${esc(g.developer?.name)}</a></dd>
           <dt>Publisher</dt><dd>${esc(g.developer?.name)}</dd>
         </dl>

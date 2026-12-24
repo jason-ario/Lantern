@@ -34,6 +34,14 @@ export function ratingLabel(r) {
   return { label, cls: p >= 80 ? 'r-pos' : p >= 40 ? 'r-mixed' : 'r-neg' };
 }
 
+// Shared by the game page and storefront. Keep low-volume play statistics private.
+export function gameFacts(g) {
+  const r = ratingLabel(g.rating);
+  return `<dt>All reviews</dt><dd><span class="${r.cls}">${r.label}</span>${g.rating ? ` <span class="muted">(${g.rating.count.toLocaleString()})</span>` : ''}</dd>
+    ${g.rank && g.rank.status !== 'new' && g.rank.players >= 10 ? `<dt>Players</dt><dd>${compact(g.rank.players)} this month · ~${g.rank.medianMinutes} min typical</dd>` : ''}
+    <dt>Release date</dt><dd>${g.releaseDate ? date(g.releaseDate) : 'To be announced'}${g.status === 'coming_soon' ? ' <span class="soon-pill">Upcoming</span>' : ''}</dd>`;
+}
+
 // Title treatment laid over key art (the art itself has no text).
 export function logo(g, size = 'md') {
   const l = g.logo ?? {};

@@ -2,7 +2,7 @@ import { loadingArt } from '../loading.js';
 import {mountFeed,mountReplays,signal} from './streams.js';
 import { api } from '../api.js';
 import { state, released, shelf } from '../state.js';
-import { esc, capsule, price, ratingLabel, date, icons, $, $$ } from '../ui.js';
+import { esc, capsule, price, ratingLabel, gameFacts, date, icons, $, $$ } from '../ui.js';
 import { go } from '../nav.js';
 import { adSlot, fillAds } from '../ads.js';
 
@@ -48,7 +48,8 @@ const tags = g => `<div class="tags">${g.tags.slice(0,4).map(t=>`<span><a data-l
 function freshCard(g,i) {
   return `<div class="fresh"><a href="/app/${esc(g.id)}" data-link>
     <div class="cover"><img loading="lazy" alt="" src="${esc(g.media.header)}"><strong>${g.demo?'▶ Instant demo':i<3?'NEW':cost(g)}</strong></div>
-    <div class="line"><h3>${esc(g.title)}</h3><b>${cost(g)}</b></div></a>${tags(g)}</div>`;
+    <div class="line"><h3>${esc(g.title)}</h3><b>${cost(g)}</b></div>
+    <dl class="gp-facts">${gameFacts(g)}</dl></a>${tags(g)}</div>`;
 }
 function listRow(g,i) {
   return `<button class="list-row chartRow" data-preview="${esc(g.id)}" aria-pressed="false">
@@ -62,17 +63,24 @@ function details(panel,g,player,onShot) {
   panel.innerHTML=`<h2><a data-link href="/app/${esc(g.id)}">${esc(g.title)}</a></h2>
     ${shots.length?`<div class="stills">${shots.map((src,i)=>`<button aria-pressed="false"><img loading="lazy" alt="Screenshot ${i+1}" src="${esc(src)}"></button>`).join('')}</div>`:''}
     <p>${esc(g.shortDescription)}</p>${tags(g)}
-    <small>Full game · ${ratingLabel(g.rating).label}<span></span></small>
+    <dl class="gp-facts">${gameFacts(g)}</dl>
     <div class="actions"><a class="lime" href="/app/${esc(g.id)}" data-link>View game · ${cost(g)}</a>
     ${g.demo?`<a class="plain" href="/play/${esc(g.id)}?demo=1" data-link>Instant demo</a>`:''}</div>`;
-  const summary=panel.querySelector('small');
+  const summary=panel.querySelector('.gp-facts');
   Promise.all(['full',...(g.demo?['demo']:[])].map(e=>api.reviews.list(g.id,'',e))).then(([full,demo])=>{
     if(!summary.isConnected)return;
-    if(demo)summary.querySelector('span').textContent='　Demo · '+ratingLabel(demo.rating).label;
-    const review=full.reviews[0]||demo?.reviews[0];
+    if(demo?.rating){
+      const label=document.createElement('dt'), value=document.createElement('dd');
+      label.textContent='Demo reviews';
+      value.textContent=ratingLabel(demo.rating).label+' ('+demo.rating.count.toLocaleString()+')';
+      summary.append(label,value);
+    }
+    const written=r=>r.text?.trim();
+    const review=full.reviews.find(written)||demo?.reviews.find(written);
     if(review){
       const quote=document.createElement('blockquote');
-      quote.textContent=(full.reviews.length?'Full game':'Demo')+' · '+review.author.name+' · '+(review.up?'Recommended':'Not recommended')+'\n'+review.text;
+      const edition=full.reviews.includes(review)?'Full game':'Demo';
+      quote.textContent=`“${review.text.trim()}” — ${review.author.name} · ${edition}`;
       summary.after(quote);
     }
   }).catch(()=>{});
@@ -171,7 +179,7 @@ export async function render(root) {
       </form>
       <div class="heading"><h2>Fresh off the prompt</h2><a href="/search?sort=new" data-link>See all</a></div>
       <div class="cards new-grid">${fresh.slice(0,4).map(freshCard).join('')}</div>
-      ${rec.games.length?`<div class="heading"><h2>Recommended for you</h2></div><div class="cards">${rec.games.map(g=>`<a data-link href="/app/${esc(g.id)}"><div class="cover"><img loading="lazy" src="${esc(g.media.header)}" alt=""></div><h3>${esc(g.title)}</h3><small>${esc(g.developer?.name||'')} · ${cost(g)}</small></a>`).join('')}</div>`:''}
+      ${rec.games.length?`<div class="heading"><h2>Recommended for you</h2></div><div class="cards">${rec.games.map(g=>`<a data-link href="/app/${esc(g.id)}"><div class="cover"><img loading="lazy" src="${esc(g.media.header)}" alt=""></div><h3>${esc(g.title)}</h3><small>${esc(g.developer?.name||'')} · ${cost(g)}</small><dl class="gp-facts">${gameFacts(g)}</dl></a>`).join('')}</div>`:''}
       <section class="audiences" aria-label="Explore Vibe Games">
         <a href="/search?demo=1" data-link><h2>${pad}Gamers</h2><p>Try a demo, tell the creator what you liked and follow the game through launch.</p><b>Play a demo →</b></a>
         <a href="/broadcast" data-link><h2>${signal}Streamers</h2><p>Stream your build, get ideas from chat and invite viewers to play the latest version.</p><b>Start vibe streaming →</b></a>
