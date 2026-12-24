@@ -62,6 +62,12 @@ Vibe-Games is one Node process with no dependencies. It needs **Node 22+** and, 
 
 **Creator payouts (Stripe Connect):** in the Stripe dashboard enable **Connect** and choose Express accounts. The platform (you) is the seller of record: players pay you, and each creator's share (90% of price minus tax and the Stripe fee) is sent with a Transfer as soon as their payout account is verified; earlier earnings are held and sent then. Refunds reverse the transfer. Creators set this up under **Publish → Payouts**.
 
+### Vibe Passes
+
+Real sales default to off. Use accounts mode, HTTPS PUBLIC_URL, Connect payouts and Stripe test keys first. Set the platform webhook to 2025-08-27.basil and include invoice.paid, customer.subscription.updated, customer.subscription.deleted, checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded and charge.refunded at /api/stripe/webhook. Keep existing game events. Enable new sales with VIBE_PASSES_ENABLED=1. Turning it off leaves existing subscriptions and cancellation running. Development without Stripe simulates a nonrenewing month.
+
+Test with two accounts before launch. Check the $4.99 USD subscription, renewal and cancellation, a gift and its redemption, tax settings, and net transfers in Stripe. Passes use destination charges outside game earnings. Subscription transfers use 90% and gifts transfer $4.49. Review tax treatment, fees and supported creator regions before enabling. Manage disputes, refunds, transfer reversals and suspended creator subscriptions in Stripe. Subscription refunds alone do not cancel renewal or revoke an already granted month.
+
 **Tax:** set `STRIPE_TAX=1` after registering where you owe tax in **Stripe → Tax**. Games use the "video games (downloaded)" tax code.
 
 **Refunds:** players refund themselves from **Profile → Purchase history** within 14 days and under 2 hours played; admins can refund any order in **Admin → Orders & refunds**.

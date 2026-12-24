@@ -61,6 +61,13 @@ function uploadRaw(method, path, file, onProgress) {
 const enc = encodeURIComponent;
 
 export const api = {
+  passes:{
+    channel:id=>request('GET','/api/passes/channel/'+enc(id)),
+    list:()=>request('GET','/api/passes'),
+    buy:body=>request('POST','/api/passes/buy',body),
+    claim:code=>request('POST','/api/passes/claim',{code}),
+    cancel:id=>request('POST','/api/passes/'+enc(id)+'/cancel',{}),
+  },
   streams:{
     channels:()=>request('GET','/api/channels'),
     followChannel:(id,enabled)=>request('PUT','/api/channels/'+enc(id)+'/follow',{enabled}),

@@ -1,3 +1,4 @@
+import { passProfile } from '../passes.js';
 import { api } from '../api.js';
 import { state, boot, applyUserState, loadCatalog } from '../state.js';
 import { esc, avatar, hours, ago, date, icons, modal, toast, price, bytes } from '../ui.js';
@@ -21,7 +22,7 @@ export async function render(root, _, query) {
         </div>
       </div>
       ${p.user.email && !p.user.emailVerified ? `<div class="guest-cta verify-cta"><div><b>Confirm your email.</b><span class="muted">We sent a link to ${esc(p.user.email)}. Confirming lets you publish games and recover your account.</span></div><div class="guest-cta-actions"><button class="btn btn-buy" id="resendVerify">Resend link</button></div></div>` : ''}
-      <div class="pf-stats">
+      <details id="passes"></details><div class="pf-stats">
         <div><b>${s.owned}</b><span>Games owned</span></div>
         <div><b>${s.played}</b><span>Games played</span></div>
         <div><b>${hours(s.totalSeconds)}</b><span>Total playtime</span></div>
@@ -85,6 +86,7 @@ export async function render(root, _, query) {
       el.querySelector('[data-ok]').onclick = async () => { try { await action(); close(); } catch (err) { toast(esc(err.message), { kind: 'error' }); } };
     },
   });
+  passProfile(root.querySelector('#passes'),query);
   packages.usage().then((u) => { const el = root.querySelector('#dlUsage'); if (el) el.textContent = u.games ? `${u.games} game${u.games === 1 ? '' : 's'} downloaded on this device · ${bytes(u.bytes)}. Each build is signature-checked before it runs.` : 'No games downloaded on this device yet.'; });
   root.querySelector('#autoDl').onchange = (e) => { try { localStorage.setItem('vibe.autoDownload', e.target.checked ? '1' : '0'); } catch { /* ignore */ } };
   root.querySelector('#clearDl').onclick = async () => { await packages.clearAll(); toast('Removed all downloaded games from this device'); go('/profile'); };

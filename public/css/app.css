@@ -2075,3 +2075,18 @@ body.railCompact.withChannels{--rail:62px}
 .watchInfo .watchActions{max-width:45%}
 @media(max-width:1100px){.watchInfo .watchActions{max-width:none}}
 @media(max-width:420px){.topnav .brand-word{font-size:16px}.topnav .nav-auth .nav-signin{padding-inline:6px}}
+
+.passActions,.passCode,#passes article,#passes form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.passActions:empty{display:none}
+.passBadge,.btn.passJoin{background:linear-gradient(110deg,#65f1fe,#b09bff 85%);color:#130e24;font-weight:800}
+.passBadge{display:inline-flex;align-items:center;gap:2px;font-size:10px;line-height:1;letter-spacing:1px;padding:2px 6px;border-radius:5px;vertical-align:middle}
+.passTicket{padding:22px;border-radius:14px;background:radial-gradient(circle at 100% 0,#763689,transparent 72%),#201837;border:1px solid #614889}
+.passTicket h3{font:700 28px var(--display);margin:12px 0}
+.passTicket p{margin:6px 0 0;color:#8ef4ff}
+.passCode code{overflow-wrap:anywhere;user-select:all;color:#8ef4ff}
+.passCode{margin:10px 0}
+#passes{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:18px 0}
+#passes summary{cursor:pointer;font-weight:700}
+#passes form,#passes article{margin-top:15px;padding-top:15px;border-top:1px solid var(--line)}
+#passes article{justify-content:space-between}
+#passes input{width:min(320px,100%);background:#100c1c;color:white;border:1px solid var(--line);padding:10px;border-radius:8px}

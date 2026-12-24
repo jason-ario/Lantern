@@ -1,4 +1,5 @@
 // Public replays contain completed media segments only. No chat or viewer data.
+import {hasPass} from './passes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
@@ -357,7 +358,7 @@ export function configureStreams({
       .trim()
       .slice(0, 280);
     if (!text) fail(400, 'Enter a message');
-    r.chat.push({ id:randomUUID(), time:Date.now(), name: user.displayName, text });
+    r.chat.push({ id:randomUUID(), time:Date.now(), name: user.displayName, member:hasPass(user.id,r.owner), text });
     if (r.chat.length > 40) r.chat.shift();
     return { ok: true };
   });

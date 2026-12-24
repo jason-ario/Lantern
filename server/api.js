@@ -1,3 +1,4 @@
+import { configurePasses, passEvent } from './passes.js';
 import { samples } from '../public/js/stream-samples.js';
 import { configureStreams } from './streams.js';
 // PLATFORM SERVICES (REST API)
@@ -286,6 +287,7 @@ route('GET','/api/admin/reviews',({session,url})=>{
   return {total:all.length,rows:all.slice(offset,offset+30)};
 });
 
+configurePasses({route,fail,limit,samples,publicStreams});
 configureStreams({route,requireAdmin,samples,
   catalog:()=>db.all('games').filter(storeListed),
   studioName:id=>db.get('developers',id)?.name,policy:streamPolicy,publicStreams,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,
@@ -607,6 +609,8 @@ route('POST', '/api/admin/logout', ({ user, session }) => { db.update(session, {
 
 // Reset the whole site back to the seeded catalog (admin only).
 function resetSite() {
+  if(db.find('passes',p=>!p.demo && (p.pending || p.code || (p.sub && !p.ended) || p.until>Date.now())))
+    fail(409,'Resolve outstanding Vibe Passes before resetting the site.');
   // everything uploaded through Publish (new games and updates to any game)
   fs.rmSync(PUBLISHED_PACKAGES_DIR, { recursive: true, force: true });
   fs.rmSync(USER_MEDIA_DIR, { recursive: true, force: true });
@@ -803,6 +807,7 @@ route('GET', '/api/orders', ({ user }) => db.filter('orders', (o) => o.userId ==
 // Stripe → us. Raw body + signature, no cookies (see index.js).
 export async function stripeWebhook(rawBody, signatureHeader) {
   const event = verifyWebhook(rawBody, signatureHeader);
+  passEvent(event);
   if (event.type === 'account.updated') { await onAccountUpdated(event.data?.object ?? {}); return { received: true }; }
   if (event.type === 'charge.refunded') {
     const ch = event.data?.object ?? {};

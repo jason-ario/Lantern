@@ -1,3 +1,4 @@
+import {passActions,badge} from '../passes.js';
 import {portrait,followButton,refreshChannels,showCreators} from '../channels.js';
 import { samples } from '../stream-samples.js';
 function previews(){
@@ -74,7 +75,7 @@ function poll(root, id, preview = false) {
           const input=root.querySelector('form input');
           if(input){input.disabled=locked;input.placeholder=locked?'Chat paused':'Send a message'}
           const html = rows
-            .map((row) => `<p><time>${row.time?new Date(row.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</time> <b>${esc(row.name)}</b> ${esc(row.text)}</p>`)
+            .map((row) => `<p><time>${row.time?new Date(row.time).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""}</time> ${row.member?badge:""} <b>${esc(row.name)}</b> ${esc(row.text)}</p>`)
             .join('');
           if (html !== shown) {
             chat.innerHTML = shown = html;
@@ -116,7 +117,7 @@ function watchLayout(box,r,sample=false){
       <div>${sample?r.name:titleLink(r)}</div><div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,5).map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>
       <div class="watchActions">${r.mine?'':followButton({id:sample?r.id:r.channelId,following:r.following})}
       ${sample?'':'<small class="watchCount"></small>'}
-      <button class="btn btn-sm" id="shareRoom">Copy link</button>
+      <div class="passActions"></div><button class="btn btn-sm" id="shareRoom">Copy link</button>
       ${!sample&&(r.mine||state.creator.admin)?'<button class="btn" id="endRoom">End stream</button>':''}</div>
     </div>
     <div class="watchAbout"><h3>About ${esc(r.creator)}</h3>
@@ -129,6 +130,7 @@ function watchLayout(box,r,sample=false){
     <div class="chatWelcome">${sample?'Chat is available during live broadcasts.':'Welcome to '+esc(r.creator)+'’s chat.'}</div>
     ${sample?'':state.user?'<form><input autocomplete="off" aria-label="Chat message" maxlength="280" required placeholder="Send a message"><button class="btn btn-play">Chat</button></form>':'<a data-link href="/profile">Sign in to chat</a>'}
   </aside>`;
+  if(!r.mine)passActions(box.querySelector('.passActions'),sample?r.id:r.channelId,r.creator);
   if(sample){
     const lines=[
       ['mossy','Is that the courtyard from the first level?'],
@@ -668,7 +670,7 @@ export const broadcast = {
                     if (active())
                       root.querySelector('.chatLog').innerHTML = r.chat
                         .map(
-                          (m) => `<p><b>${esc(m.name)}</b> ${esc(m.text)}</p>`,
+                          (m) => `<p>${m.member?badge:""} <b>${esc(m.name)}</b> ${esc(m.text)}</p>`,
                         )
                         .join('');
                   })
