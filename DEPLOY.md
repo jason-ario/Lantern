@@ -236,3 +236,11 @@ curl --silent --range 0-0 --output /dev/null --write-out '%{http_code}\n' 'https
 The server checks one byte before redirecting, caches success for five minutes and retries failed checks after 30 seconds. Missing objects, incompatible MIME types, CORS issues or probe timeouts keep delivery on the app when a local copy exists. Older R2 objects stored as application/octet-stream may need their Content-Type updated to match server/mime.js. HTML, JavaScript, the game entry file and small files stay on the app. If R2 fails after a redirect, the browser can see an error until the redirect expires. Set DIRECT_GAME_ASSETS=0 and restart to disable new redirects.
 
 Render still handles initial requests, backup transfers and local responses. R2 handles the redirected bytes. R2 storage and request charges can still apply.
+
+### Storefront media
+
+Direct store media delivery follows DIRECT_GAME_ASSETS by default. Set DIRECT_STORE_MEDIA=0 to disable it independently. The same private R2 bucket and read CORS rule cover trailers, covers, banners, featured art and screenshots, regardless of size. The service identity needs read and write access to media/. No public domain is required.
+
+The startup backup check refreshes older generic media objects from matching-size local files with the correct browser MIME type. Bundled images and the sample trailer are mirrored on demand under media/_bundled/ using a content hash. The initial request can use the local file while the copy finishes. Test a catalog media path with a one-byte GET as above. A 307 followed by a 206 from R2 indicates successful delivery. Browser navigation directly to a file stays on the sandboxed host.
+
+Featured and gallery trailers start muted after 250 ms with at least 40% of the video visible, pause offscreen or in background tabs, and release their source on navigation. Chart trailers play on demand. Reduced motion, data saving and slow 2G connections disable automatic previews.

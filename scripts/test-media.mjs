@@ -118,6 +118,13 @@ try {
   check('Games can be featured', (await api('POST', `/api/admin/games/${gid}/feature`)).status === 200);
   await page.goto(`${BASE}/store`);
   await page.waitForSelector('#featMain');
+  // The stream deck can push Featured below the fold. No eager download.
+  await page.setViewportSize({ width: 1280, height: 440 });
+  await page.waitForTimeout(400);
+  check('Offscreen featured video stays idle', await page.$eval('.feat-video', v =>
+    v.preload === 'none' && v.paused && v.readyState === 0));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('#featMain').scrollIntoViewIfNeeded();
   const feat = await page.evaluate(async (gid) => {
     const main = document.querySelector('#featMain');
     const v = main.querySelector('video.feat-video');
@@ -192,6 +199,7 @@ try {
   const fresh = await b.newContext({ viewport: { width: 1280, height: 900 } }); const fp = await fresh.newPage();
   fp.on('pageerror', (e) => errors.push(e.message));
   await fp.goto(`${BASE}/store`); await fp.waitForSelector('#featMain');
+  await fp.locator('#featMain').scrollIntoViewIfNeeded();
   await fp.mouse.move(5, 5);
   const broken = await fp.evaluate(async (gid) => {
     for (let i = 0; i < 50 && document.querySelector('.feat-video'); i++) await new Promise((r) => setTimeout(r, 100));

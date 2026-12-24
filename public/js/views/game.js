@@ -1,3 +1,4 @@
+import { mountTrailer } from '../trailers.js';
 import { api } from '../api.js';
 import { state, toggleWishlist, onChange } from '../state.js';
 import { openAuth, requireAccount } from './auth.js';
@@ -166,7 +167,8 @@ export async function render(root, [id], query) {
   const stage = $('#stage', root);
   // Stop a trailer properly: clearing src also cancels its download, so a big trailer
   // doesn't keep streaming in the background after you switch slides or leave the page.
-  const stopStageVideo = () => { const v = stage.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } };
+  let stopTrailer;
+  const stopStageVideo = () => { stopTrailer?.(); stopTrailer = null; };
   const show = (i) => {
     const m = media[i];
     stopStageVideo();
@@ -176,20 +178,18 @@ export async function render(root, [id], query) {
       stage.style.backgroundImage = '';
       stage.innerHTML = '';
       const v = document.createElement('video');
-      Object.assign(v, { poster: g.media.hero, controls: true, muted: true, autoplay: true, playsInline: true, preload: 'auto' });
-      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
+      Object.assign(v, { poster: g.media.hero, controls: true, muted: true, playsInline: true });
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       v.setAttribute('aria-label', `${g.title} trailer`);
       // The file is missing or the browser can't decode it: say so on the banner instead of a black box.
-      v.addEventListener('error', () => {
+      stage.append(v);
+      stopTrailer = mountTrailer(v, m.video, { onFailure() {
         if (!v.isConnected) return;
         stage.classList.remove('is-video');
-        v.remove();
+        stopStageVideo();
         stage.style.backgroundImage = `url('${g.media.hero}')`;
         stage.innerHTML = `${logo(g, 'lg')}<div class="gp-video-error">Trailer unavailable right now</div>`;
-      });
-      v.src = m.video;
-      stage.append(v);
-      v.play().catch(() => {});
+      } });
     } else {
       stage.style.backgroundImage = `url('${m.img}')`;
       stage.innerHTML = m.banner ? logo(g, 'lg') : '';

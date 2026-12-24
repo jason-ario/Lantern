@@ -86,11 +86,18 @@ self.addEventListener('fetch', (e) => {
   // Static shell, SDK, store media: stale-while-revalidate.
   // Videos (trailers) stream with Range requests straight from the network; never cached here.
   if (/\.(mp4|webm)$/i.test(url.pathname) || req.headers.has('range')) return;
-  if (/^\/(js|css|sdk|media|user-media)\/|^\/favicon\.svg$/.test(url.pathname)) {
+  if (/^\/(js|css|sdk|media|user-media|premiere)\/|^\/favicon\.svg$/.test(url.pathname)) {
     e.respondWith((async () => {
       const cache = await caches.open(url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/') || url.pathname.startsWith('/sdk/') ? SHELL : API);
       const hit = await cache.match(req);
-      const net = fetch(req).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
+      // Creator edits get new URLs. Avoid re-fetching unchanged artwork, and
+      // use credentialless CORS for cacheable images redirected to private R2.
+      if (hit && url.pathname.startsWith('/user-media/')) return hit;
+      const image = /^\/(media|user-media|premiere)\//.test(url.pathname);
+      const net = fetch(req, image ? { mode: 'cors', credentials: 'omit' } : {}).then((r) => {
+        if (r.ok) cache.put(req, r.clone()).catch(() => {});
+        return r;
+      }).catch(() => null);
       return hit ?? (await net) ?? Response.error();
     })());
   }

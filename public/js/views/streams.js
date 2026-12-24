@@ -1,3 +1,4 @@
+import { mountTrailer } from '../trailers.js';
 import {passActions,badge} from '../passes.js';
 import {portrait,followButton,refreshChannels,showCreators} from '../channels.js';
 import { samples } from '../stream-samples.js';
@@ -113,7 +114,7 @@ function watchLayout(box,r,sample=false){
   const game=state.byId.get(r.game);
   const url=location.href;
   const media=sample&&r.art?`<div class="teaser">${art(r)}</div>`:
-    `<video controls autoplay muted playsinline ${sample?'loop poster="/premiere/1.jpg" src="/premiere/trailer.mp4"':''}></video>`;
+    `<video controls muted playsinline ${sample?'loop poster="/premiere/1.jpg"':'autoplay'}></video>`;
   box.innerHTML=`<section class="watchMain">
     <div class="watchVideo">${media}</div>
     <div class="watchInfo">
@@ -182,7 +183,7 @@ export function mountFeed(root,onlyDeck=false) {
         ${preview?art(s):image?`<img alt="" src="${esc(image)}">`:`<span>${esc(s.creator)}</span>`}</button>`;
     }
     const visual=!preview?'<video muted playsinline></video>':
-      r.art===0?'<video controls muted playsinline loop poster="/premiere/1.jpg" src="/premiere/trailer.mp4" '+(matchMedia('(prefers-reduced-motion: reduce)').matches?'':'autoplay')+'></video>':art(r);
+      r.art===0?'<video controls muted playsinline loop poster="/premiere/1.jpg"></video>':art(r);
     const nav=rooms.length>1;
     root.innerHTML=`<section aria-label="Featured vibe streams" aria-roledescription="carousel" class="streamDeck" tabindex="0">
       ${nav?`<button class="deckArrow prev" data-step="-1" aria-label="Previous stream">‹</button>
@@ -201,6 +202,7 @@ export function mountFeed(root,onlyDeck=false) {
       ${!onlyDeck&&others.length?`<div class="sec-h"><h2>${signal}Building live</h2><a href="/live" data-link>All vibe streams</a></div>
       <div class="streamGrid">${others.map(item=>preview?previewCard(item):card(item)).join('')}</div>`:''}`;
     if(!preview){root.querySelector('.teaser video').controls=true;stop=poll(root,r.id,true)}
+    else if (r.art === 0) stop = mountTrailer(root.querySelector('.teaser video'), '/premiere/trailer.mp4');
     const deck=root.querySelector('.streamDeck');
     function move(n){
       if(!nav)return;
@@ -387,7 +389,11 @@ export const watch = {
     box.className = 'airRoom watching';
     box.innerHTML='<div class="loading-row" role="status" aria-label="Loading stream"></div>';
     root.append(box);
-    if(sample){watchLayout(box,sample,true);return}
+    if (sample) {
+      watchLayout(box, sample, true);
+      const player = box.querySelector('video');
+      return player ? mountTrailer(player, '/premiere/trailer.mp4') : undefined;
+    }
     let closed = false,
       stop;
     service

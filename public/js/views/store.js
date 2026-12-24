@@ -1,3 +1,4 @@
+import { allowPreview, mountTrailer } from '../trailers.js';
 import { loadingArt } from '../loading.js';
 import {mountFeed,mountReplays,signal} from './streams.js';
 import { api } from '../api.js';
@@ -96,7 +97,7 @@ function details(panel,g,player,onShot) {
       img.src=shots[selected]; img.alt=g.title+' gameplay'; img.className='chosenShot';
       player.append(img);
       video?.pause();
-    }else video?.play().catch(()=>{});
+    }else if (onShot) video?.play().catch(()=>{});
     onShot?.(selected!==-1);
   });
 }
@@ -204,7 +205,8 @@ export async function render(root) {
   // A game with a trailer plays it (muted until the viewer turns sound on) in place of the
   // banner, and the carousel waits for it to finish instead of moving on after 7 seconds.
   let viewingShot=false, fi = 0, timer = null, hovering = false, video = null, muted = true;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let stopFeatured, stopChart, inView = false;
+  const previews = allowPreview();
   const soundBtn = $('#featSound', root);
   const paintSound = () => {
     soundBtn.hidden = !video;
@@ -212,7 +214,7 @@ export async function render(root) {
     soundBtn.setAttribute('aria-label', muted ? 'Turn trailer sound on' : 'Mute trailer');
     soundBtn.title = muted ? 'Sound on' : 'Mute';
   };
-  const stopVideo = () => { if (!feat.length) return; if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); video = null; } $('#featMain', root)?.classList.remove('has-video'); paintSound(); };
+  const stopVideo = () => { if (!feat.length) return; stopFeatured?.(); stopFeatured = null; video = null; $('#featMain', root)?.classList.remove('has-video'); paintSound(); };
   const showFeat = (i) => {
     fi = (i + feat.length) % feat.length;
     const g = feat[fi];
@@ -227,29 +229,23 @@ export async function render(root) {
     main.style.backgroundImage = `url('${art}')`;
     main.innerHTML = '';
     loadingArt(main, art);
-    if (g.media.trailer && !reduceMotion) {
+    if (g.media.trailer && previews) {
       const v = document.createElement('video');
-      Object.assign(v, { poster: art, muted, autoplay: true, playsInline: true, preload: 'auto', className: 'feat-video' });
+      Object.assign(v, { poster: art, muted, playsInline: true, className: 'feat-video' });
       // Attributes as well as properties: iOS Safari and some Chromium builds only allow
       // muted autoplay when the attributes are present.
       if (muted) v.setAttribute('muted', '');
-      v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
+      v.setAttribute('playsinline', '');
       v.setAttribute('aria-hidden', 'true');
       // If the trailer can't play (missing file, unsupported codec, autoplay blocked, a stalled
       // download), keep the banner and resume the carousel instead of sitting on a black frame.
-      let watchdog = null;
-      const arm = (ms) => { clearTimeout(watchdog); watchdog = setTimeout(fallBack, ms); };
-      function fallBack() { clearTimeout(watchdog); if (video === v) { stopVideo(); auto(); } }
-      v.addEventListener('playing', () => clearTimeout(watchdog));
-      v.addEventListener('waiting', () => { if (!document.hidden) arm(12000); }); // stuck buffering mid-trailer
-      v.addEventListener('ended', () => { clearTimeout(watchdog); if (video === v) { showFeat(fi + 1); auto(); } });
-      v.addEventListener('error', fallBack);
-      v.src = g.media.trailer;
+      v.addEventListener('ended', () => { if (video === v) { showFeat(fi + 1); auto(); } });
       main.prepend(v); main.classList.add('has-video');
       video = v;
       clearInterval(timer);
-      arm(10000); // has to start within 10 s
-      v.play().catch((err) => { if (err?.name !== 'AbortError') fallBack(); });
+      stopFeatured = mountTrailer(v, g.media.trailer, {
+        onFailure() { if (video === v) { stopVideo(); auto(); } },
+      });
     }
     paintSound();
     details($('#featSide',root),g,main,chosen=>{
@@ -260,8 +256,14 @@ export async function render(root) {
     $$('#featDots button',root).forEach((b,j)=>b.setAttribute('aria-current',String(j===fi)));
   };
   // Images rotate every 7s (not while hovered); a trailer moves on when it ends.
-  const auto = () => { clearInterval(timer); if (!viewingShot && !hovering && !video && feat.length > 1) timer = setInterval(() => showFeat(fi + 1), 7000); };
+  const auto = () => { clearInterval(timer); if (inView && !document.hidden && !viewingShot && !hovering && !video && feat.length > 1) timer = setInterval(() => showFeat(fi + 1), 7000); };
+  const observer = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    auto();
+  });
   if (feat.length) {
+    observer.observe($('#feat', root));
+    document.addEventListener('visibilitychange', auto);
     showFeat(0); auto();
     $('#feat', root).addEventListener('mouseenter', () => { hovering = true; clearInterval(timer); });
     $('#feat', root).addEventListener('mouseleave', () => { hovering = false; auto(); });
@@ -291,7 +293,10 @@ export async function render(root) {
     const g=state.byId.get(row.dataset.preview);
     positionDetail();
     detail.hidden=false;
-    detail.innerHTML=`<div class="player">${g.media.trailer?`<video controls muted playsinline ${reduceMotion?'':'autoplay'} src="${esc(g.media.trailer)}"></video>`:`<img src="${esc(g.media.hero)}" alt="">`}</div><div class="side"></div>`;
+    stopChart?.();
+    detail.innerHTML=`<div class="player">${g.media.trailer?`<video controls muted playsinline preload="none" poster="${esc(g.media.hero)}"></video>`:`<img src="${esc(g.media.hero)}" alt="">`}</div><div class="side"></div>`;
+    // Row hover changes rapidly. Let the visitor start a preview explicitly.
+    stopChart = g.media.trailer ? mountTrailer(detail.querySelector('video'), g.media.trailer, { autoplay: false }) : null;
     details(detail.lastElementChild,g,detail.firstElementChild);
   }
   function showTab(k){
@@ -300,6 +305,7 @@ export async function render(root) {
       b.setAttribute('aria-pressed',String(b.dataset.tab===k));
     });
     list.after(detail);
+    stopChart?.(); stopChart = null;
     detail.hidden=true;
     detail.replaceChildren();
     list.innerHTML=tabs[k].map(listRow).join('')||'<p>No games in this chart yet.</p>';
@@ -312,5 +318,10 @@ export async function render(root) {
   });
   narrow.addEventListener('change',positionDetail);
   showTab('trending');
-  return ()=>{narrow.removeEventListener('change',positionDetail);stopFeed();stopReplays();clearInterval(timer);stopVideo()};
+  return () => {
+    narrow.removeEventListener('change', positionDetail);
+    document.removeEventListener('visibilitychange', auto);
+    observer.disconnect();
+    stopChart?.(); stopFeed(); stopReplays(); clearInterval(timer); stopVideo();
+  };
 }

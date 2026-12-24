@@ -565,7 +565,7 @@ function openEdit(g, onDone) {
       const tEl = el.querySelector('#trailerEdit');
       const paintTrailer = () => {
         const cur = g.media.trailer && trailer.action === 'keep';
-        tEl.innerHTML = `${cur ? `<video src="${esc(g.media.trailer)}" poster="${esc(g.media.hero)}" muted controls playsinline preload="metadata"></video>` : ''}
+        tEl.innerHTML = `${cur ? `<video src="${esc(g.media.trailer)}" poster="${esc(g.media.hero)}" muted controls playsinline preload="none"></video>` : ''}
           <div class="trailer-edit-side">
             ${trailer.action === 'replace' ? `<div class="trailer-file">${icons.play} <b>${esc(trailer.file.name)}</b> <span class="muted">${bytes(trailer.file.size)} · uploads when you save</span></div>`
               : trailer.action === 'remove' ? '<div class="trailer-file muted">The trailer will be removed when you save.</div>'

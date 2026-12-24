@@ -12,7 +12,7 @@ import { seed, syncSeedCatalog } from './seed.js';
 import crypto from 'node:crypto';
 import { handleApi, HttpError, googleStart, googleCallback, stripeWebhook, settleAllCreators, missingUploads } from './api.js';
 import { MIME } from './mime.js';
-import { assetRoot, assetUrl } from './assets.js';
+import { assetRoot, assetUrl, mediaRoot, mediaUrl } from './assets.js';
 import { uploadOrigin, ensureLocal, storageEnabled, backfillDir } from './storage.js';
 import { reportError, installProcessHandlers, monitoringEnabled } from './monitoring.js';
 import { emailEnabled } from './email.js';
@@ -44,13 +44,14 @@ const GAMES_HOST = GAMES_ORIGIN ? new URL(GAMES_ORIGIN).host : null;
 // Platform CSP. The per-response nonce lets the runtime start games from the
 // verified local package cache (offline play) inside a sandboxed srcdoc frame.
 function platformCsp(nonce) {
+  const media = mediaRoot ? ` ${mediaRoot}` : '';
   const assets = assetRoot ? ` ${assetRoot}` : '';
   const g = GAMES_ORIGIN ? ` ${GAMES_ORIGIN}` : '';
   return [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data: blob:", `img-src 'self' data: blob:${g}`,
-    "media-src 'self' data: blob:", `frame-src 'self'${g}`, `connect-src 'self' data: blob:${g}${assets}${uploadOrigin ? ' ' + uploadOrigin : ''}`,
+    "font-src 'self' https://fonts.gstatic.com data: blob:", `img-src 'self' data: blob:${g}${media}`,
+    `media-src 'self' data: blob:${media}`, `frame-src 'self'${g}`, `connect-src 'self' data: blob:${g}${assets}${media}${uploadOrigin ? ' ' + uploadOrigin : ''}`,
     "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
   ].join('; ');
 }
@@ -93,18 +94,35 @@ const SW_SOURCE = (() => {
 function gameCsp(origin, pkgPath, parent) {
   const own = `${origin}/games/${pkgPath}/`;
   const sdk = `${origin}/sdk/v1/`;
+  const media = mediaRoot ? ` ${mediaRoot}` : '';
   const assets = assetRoot ? ` ${assetRoot}${pkgPath}/` : '';
   return [
     'sandbox allow-scripts allow-pointer-lock',
     "default-src 'none'",
     `script-src ${own} ${sdk} 'unsafe-inline' 'wasm-unsafe-eval'`,
     `style-src ${own} 'unsafe-inline'`,
-    `img-src ${own}${assets} ${origin}/media/ data: blob:`,
+    `img-src ${own}${assets}${media} ${origin}/media/ data: blob:`,
     `media-src ${own}${assets} data: blob:`, `font-src ${own}${assets} data:`,
     `connect-src ${own}${assets} data: blob:`, `worker-src ${own} blob:`,
     "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
     `frame-ancestors ${parent || '*'}`,
   ].join('; ');
+}
+
+function redirectAsset(res, location) {
+  res.writeHead(307, {
+    Location: location, 'Cache-Control': 'private, max-age=300',
+    'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin',
+    'Referrer-Policy': 'no-referrer', Vary: 'Sec-Fetch-Dest',
+  });
+  res.end();
+}
+
+function listedMedia(p) {
+  const [, , id, name, extra] = p.split('/');
+  if (extra !== undefined || !/^[\w-]+$/.test(id) || !/^[\w.-]+$/.test(name)) return false;
+  const m = db.get('games', id)?.media;
+  return m && [m.trailer, m.cover, m.hero, m.header, m.featured, ...(m.screenshots ?? [])].includes(p);
 }
 
 // Supports single byte ranges (`Range: bytes=a-b`), which browsers need to stream and seek video.
@@ -216,6 +234,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    const canRedirect = req.method === 'GET' && !['document', 'iframe', 'frame', 'object', 'embed'].includes(req.headers['sec-fetch-dest']);
     // ---------- Game packages (untrusted, immutable, versioned) ----------
     if (p.startsWith('/games/')) {
       if (GAMES_HOST && !isGamesHost) { res.writeHead(404); res.end(); return; } // games live on the games origin only
@@ -225,19 +244,11 @@ const server = http.createServer(async (req, res) => {
       let file = okSeg(gameId) && okSeg(version) ? safeJoin(packageDir(gameId, version), rest.join('/')) : null;
       if (!file) { res.writeHead(404); res.end(); return; }
       // Keep documents and scripts on the sandboxed games origin.
-      if (assetRoot && req.method === 'GET' && !['document', 'iframe', 'frame', 'object', 'embed'].includes(req.headers['sec-fetch-dest'])) {
+      if (assetRoot && canRedirect) {
         const pkgPath = `${gameId}/${version}`;
         const build = db.find('gameVersions', v => v.packagePath === pkgPath && !v.placeholder);
         const location = await assetUrl(build, rest.join('/'));
-        if (location) {
-          res.writeHead(307, {
-            Location: location, 'Cache-Control': 'private, max-age=300',
-            'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin',
-            'Referrer-Policy': 'no-referrer', Vary: 'Sec-Fetch-Dest',
-          });
-          res.end();
-          return;
-        }
+        if (location) return redirectAsset(res, location);
       }
       // Creator uploads live in object storage too: pull them back onto a fresh disk on demand.
       if (!fs.existsSync(file) && storageEnabled() && !fs.existsSync(path.join(BUILTIN_PACKAGES_DIR, gameId, version))) {
@@ -267,6 +278,10 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/user-media/')) {
       const file = safeJoin(USER_MEDIA_DIR, p.slice('/user-media/'.length));
       if (!file) { res.writeHead(404); res.end(); return; }
+      if (mediaRoot && canRedirect && listedMedia(p)) {
+        const location = await mediaUrl(p, file);
+        if (location) return redirectAsset(res, location);
+      }
       await ensureLocal(file, `media/${p.slice('/user-media/'.length)}`);
       sendFile(res, file, { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Cache-Control': 'public, max-age=3600' }, req);
       return;
@@ -287,7 +302,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
       res.end(`google.com, ${ADSENSE_CLIENT.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`); return;
     }
-    if (isAsset && p !== '/index.html') { sendFile(res, file, headers); return; }
+    if (mediaRoot && canRedirect && isAsset && (p.startsWith('/media/') || p.startsWith('/premiere/'))) {
+      const location = await mediaUrl(p, file);
+      if (location) return redirectAsset(res, location);
+    }
+    if (isAsset && p !== '/index.html') { sendFile(res, file, headers, req); return; }
     if (path.extname(p) && p !== '/' && p !== '/index.html') { res.writeHead(404); res.end('Not found'); return; }
     const nonce = crypto.randomBytes(16).toString('base64');
     // The service worker asks for the offline shell with X-Vibe-Shell: that copy is also used for

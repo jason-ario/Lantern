@@ -27,7 +27,7 @@ async function s3(method, key, body = null, contentType = '', digest, length) {
   const day = amzDate.slice(0, 8);
   const payloadHash = digest ?? sha256hex(body ?? '');
   const headers = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate };
-  if (method === 'PUT' && key.startsWith('packages/')) headers['cache-control'] = 'public, max-age=31536000, immutable';
+  if (method === 'PUT' && /^(packages|media)\//.test(key)) headers['cache-control'] = 'public, max-age=31536000, immutable';
   if (contentType) headers['content-type'] = contentType;
   const names = Object.keys(headers).sort();
   const canonical = [method, url.pathname, '', ...names.map((n) => `${n}:${headers[n]}`), '', names.join(';'), payloadHash].join('\n');
@@ -75,7 +75,7 @@ export async function putDir(localDir, prefix, { skip } = {}) {
 // Upload one local file (e.g. a store-page trailer).
 export async function putFile(localFile, key, contentType) {
   if (!storageEnabled()) return false;
-  if (key.startsWith('packages/')) contentType ??= MIME[path.extname(key).toLowerCase()];
+  if (/^(packages|media)\//.test(key)) contentType ??= MIME[path.extname(key).toLowerCase()];
   const hash = crypto.createHash('sha256');
   for await (const chunk of fs.createReadStream(localFile)) hash.update(chunk);
   const res = await s3('PUT', key, fs.createReadStream(localFile), contentType ?? 'application/octet-stream',
@@ -85,11 +85,16 @@ export async function putFile(localFile, key, contentType) {
   return true;
 }
 
-export async function hasObject(key) {
+export async function hasObject(key, localMedia) {
   if (!storageEnabled()) return false;
   const res = await s3('HEAD', key);
   if (res.status === 404 || res.status === 403) return false;
   if (!res.ok) throw new Error(`Storage check failed (${res.status}) for ${key}`);
+  // Legacy media was backed up as octet-stream. Refresh only that metadata
+  // case from the same-size local source so browsers can play it directly.
+  if (localMedia && res.headers.get('content-type') === 'application/octet-stream' &&
+      Number(res.headers.get('content-length')) === fs.statSync(localMedia).size &&
+      MIME[path.extname(localMedia).toLowerCase()]) return false;
   return true;
 }
 
@@ -139,7 +144,7 @@ export async function backfillDir(localDir, prefix, { concurrency = 6 } = {}) {
       const key = `${prefix}/${path.relative(localDir, file).split(path.sep).join('/')}`;
       out.checked++;
       try {
-        if (await hasObject(key)) continue;
+        if (await hasObject(key, prefix === 'media' ? file : null)) continue;
         await putFile(file, key);
         out.uploaded++;
       } catch { out.failed++; }
