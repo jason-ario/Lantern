@@ -64,7 +64,11 @@ function preview(g) {
 
 export async function render(root) {
   // Shelves are algorithmic (see server/ranking.js), except Featured: only games an admin chose, hidden when there are none.
-  const feat = shelf('featured');
+  const feat = shelf('featured').slice();
+  // Give a sample-only showroom a carousel without changing curated stores.
+  if (!feat.length && state.site.demoVisible && state.games.every(g => g.sample)) {
+    feat.push(...released().slice(0, 5));
+  }
   const fresh = shelf('new');
   const trending = shelf('trending');
   const gems = shelf('gems');
@@ -112,10 +116,10 @@ export async function render(root) {
     return null;
   }
 
-  root.innerHTML = `${storeBar('home')}
-  <div class="page store">
-    <div class="vg-intro">Watch games take shape. Play them here. <a href="/creators" data-link>Make, promote and sell your own game →</a></div>
+  root.innerHTML = `<div class="page store">
+    <div class="vg-intro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg><span><strong>Watch games take shape. Play them here.</strong> <a href="/creators" data-link>Make, promote and sell your own game →</a></span></div>
     <div id="feed"></div>
+    ${storeBar('home')}
     ${feat.length ? `<section class="block">
       <div class="sec-h"><h2>Featured Games</h2><span class="sec-note">Hand-picked by Vibe Games</span></div>
       <div class="feat" id="feat">
