@@ -320,6 +320,12 @@ try {
     await page.waitForSelector('#rtSplash.gone', { state: 'attached', timeout: 15000 });
     await wait(1000);
     check('Game streams from the games origin', f.url().startsWith(`${G}/games/voidrunner/`), f.url());
+    const cacheAccess = await f.evaluate(() => {
+      try { return window.origin === 'null' && window.caches === undefined; }
+      catch { return false; }
+    });
+    check('Unity can detect unavailable CacheStorage without throwing in the isolated game', cacheAccess);
+    check('The platform still has its normal cache', await page.evaluate(() => typeof window.caches?.open === 'function'));
     await page.mouse.click(640, 400); await page.keyboard.press('Enter'); await wait(1500);
     await quit(page);
     const saves = await api('GET', '/api/games/voidrunner/saves');

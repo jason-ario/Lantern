@@ -23,6 +23,19 @@
   'use strict';
   if (window.Platform) return;
 
+  // Opaque game frames can throw on the CacheStorage getter itself. Unity
+  // falls back to network loading when the API is absent, but hangs if its
+  // feature check throws before it starts fetching the .data file.
+  if (window.parent !== window && window.origin === 'null') {
+    try {
+      void window.caches;
+    } catch (err) {
+      if (err.name === 'SecurityError') {
+        Reflect.defineProperty(window, 'caches', { configurable: true, value: undefined });
+      }
+    }
+  }
+
   var PROTOCOL = 1;
   var port = null;
   var queue = [];
