@@ -115,7 +115,7 @@ export async function render(root, [id], query) {
   $('#rtVer', root).textContent = `v${launch.build.version}`;
   $('#rtSrc', root).innerHTML = launch.build.local
     ? `<span class="rt-local" title="Running the signed, verified copy stored on this device">${icons.shield} Local · verified</span>${launch.session.offline ? '<span class="rt-offline">Offline</span>' : ''}`
-    : '<span class="rt-stream" title="Streaming from Vibe-Games">Streaming</span>';
+    : '<span class="rt-stream" title="Playing in this browser">Playing</span>';
   $('#rtNote', root).textContent = `Build ${launch.build.buildHash.slice(0, 8)} · ${bytes(launch.build.sizeBytes)} · ${launch.build.fileCount} files`;
   if (launch.session.demoSeconds) demoLeft = launch.session.demoSeconds;
 

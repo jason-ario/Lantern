@@ -192,7 +192,7 @@ try {
     await ctx.unroute('**/api/games/skylark/build');
     await page.waitForSelector('#rtSplash.gone', { state: 'attached', timeout: 15000 });
     const ver2 = await page.textContent('#rtVer'), src2 = await page.textContent('#rtSrc'), t2 = await page.textContent('#toasts');
-    check('Failed update streams the latest version and says so', ver2 === 'v1.1.0' && /Streaming/.test(src2) && /Couldn't update/.test(t2), `${ver2} · ${src2} · ${t2.slice(0, 100)}`);
+    check('Failed update streams the latest version and says so', ver2 === 'v1.1.0' && src2.trim() === 'Playing' && /Couldn't update/.test(t2), `${ver2} · ${src2} · ${t2.slice(0, 100)}`);
     await quit(page);
     // opening the store updates downloads automatically, and a rotated store key is re-pinned
     await page.evaluate(() => { localStorage.setItem('vibe.autoDownload', '1'); localStorage.setItem('vibe.packageKey.v1', JSON.stringify({ keyId: 'old-key-000000', jwk: {} })); });
