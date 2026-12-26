@@ -59,8 +59,8 @@ export async function toggleWishlist(id) {
   return state.wishlist.has(id);
 }
 
-export async function purchase(id) {
-  const r = await api.purchase(id);
+export async function purchase(id, stream, referral) {
+  const r = await api.purchase(id, stream, referral);
   applyUserState(r.state);
   return r.ownership;
 }

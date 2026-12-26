@@ -314,7 +314,10 @@ try {
   check('Creators abroad get a full (not recipient) account with the right capabilities', acct.country === 'DE' && acct.tos === null && acct.requested.length === 2);
 
   // ---------- a paid sale ----------
-  const co = await player.api('POST', `/api/games/${gid}/checkout`, {});
+  const room = (await admin.api('POST', '/api/streams', { title:'Playing Snake', category:'Gameplay', game:gid })).body;
+  await admin.api('PUT', '/api/streams/'+room.id, { type:'video/webm', data:'AAAA' });
+  const co = await player.api('POST', `/api/games/${gid}/checkout`, { stream:room.id });
+  await admin.api('DELETE', '/api/streams/'+room.id);
   check('Checkout creates a Stripe session with automatic tax', co.body.status === 'redirect' && [...stripe.sessions.values()].at(-1).automatic_tax === 'true');
   const sess = [...stripe.sessions.values()].at(-1);
   check('Payments are captured immediately, so the real Stripe fee is known', sess.capture === 'automatic');
@@ -335,6 +338,17 @@ try {
   check('Creator is told payouts are ready', !!(await lastMailTo('maker@example.com', /Payouts are set up/)));
   check('Payout dashboard link', (await creator.api('POST', '/api/creator/payouts/dashboard')).body?.url === 'https://connect.stripe.test/dashboard');
 
+  const dashboard = async () => (await admin.api('GET','/api/creator/dashboard')).body.streams[0];
+  const commission = Math.floor((499 - 45) * 0.05);
+  check('Stream gets 5% even if it ends before payment', (await dashboard())?.pendingCents === commission);
+  check('Publisher totals exclude stream commissions', (await creator.api('GET','/api/creator/games')).body.find(g=>g.id===gid).sales.creatorCents === expected);
+  await admin.api('POST', '/api/creator/payouts/onboard', {country:'US'});
+  const broadcaster = [...stripe.accounts.values()].at(-1);
+  broadcaster.capabilities.transfers = 'active';
+  await webhook({ type:'account.updated', data:{object:broadcaster} });
+  await wait(400);
+  check('Commission paid separately', stripe.transfers[1]?.destination === broadcaster.id && stripe.transfers[1]?.amount === commission && (await dashboard()).paidCents === commission);
+
   // ---------- refunds ----------
   const orders = (await player.api('GET', '/api/orders')).body;
   const ord = orders.find((o) => o.gameId === gid);
@@ -342,6 +356,8 @@ try {
   const rf = await player.api('POST', `/api/orders/${ord.id}/refund`, { reason: 'Not for me' });
   check('Player self-refund', rf.status === 200 && rf.body.order.status === 'refunded', rf.body?.error);
   check('Stripe refund issued and the creator transfer reversed', stripe.refunds[0]?.payment_intent === sess.payment_intent && stripe.reversals[0] === 'tr_1');
+  check('Refund reverses stream commission', stripe.reversals.includes('tr_2') && (await dashboard()).refunds === 1 && !(await dashboard()).paidCents);
+  await webhook({ type:'checkout.session.completed', data:{object:{id:sess.id, payment_status:'paid', metadata:sess.metadata}} });
   check('Refunded game leaves the library', !(await player.api('GET', '/api/state')).body.owned.includes(gid));
   check('Refund email sent', !!(await lastMailTo('fan@example.com', /Refund issued/)));
   check('Can’t refund twice', (await player.api('POST', `/api/orders/${ord.id}/refund`, {})).status === 403);
@@ -410,6 +426,23 @@ try {
   await admin.api('POST', `/api/admin/games/${gid}/restore`, {});
   check('Admin can restore it', (await player.api('GET', '/api/catalog')).body.games.some((g) => g.id === gid));
 
+  // A referral link credits a separate sale without a live broadcast.
+  const refPath = '/api/creator/referrals/'+gid;
+  check('Publisher cannot refer their own game', (await creator.api('POST', refPath, {})).status === 400);
+  check('Referral creation requires creator access', (await player.api('POST', refPath, {})).status === 403);
+  const sharedUrl = (await admin.api('POST', refPath, {})).body.url;
+  const referral = new URL(sharedUrl).searchParams.get('ref');
+  const linked = await player.api('POST', `/api/games/${gid}/checkout`, { referral });
+  const linkedSession = [...stripe.sessions.values()].at(-1);
+  linkedSession.payment_status = 'paid';
+  linkedSession.status = 'complete';
+  await player.api('POST', '/api/checkout/confirm', {orderId:linked.body.orderId});
+  await wait(500);
+  const report = async () => (await admin.api('GET','/api/creator/dashboard')).body.referrals[0];
+  check('Link purchase pays a separate 5% commission', (await report()).paidCents === commission && (await report()).sales === 1 && stripe.transfers.length === 4);
+  await player.api('POST', '/api/orders/'+linked.body.orderId+'/refund', {});
+  check('Link refund removes credit and reverses both transfers', (await report()).refunds === 1 && !(await report()).paidCents && stripe.reversals.length === 4);
+
   // ---------- password reset ----------
   check('Forgot-password answers the same for unknown emails', (await player.api('POST', '/api/auth/forgot', { email: 'nobody@example.com' })).body.ok === true);
   await player.api('POST', '/api/auth/forgot', { email: 'fan@example.com' });
@@ -442,6 +475,7 @@ try {
   fs.rmSync(path.join(env.DATA_DIR, 'packages'), { recursive: true, force: true });
   fs.rmSync(path.join(env.DATA_DIR, 'media'), { recursive: true, force: true });
   await start();
+  check('Referral URL survives a restart', (await admin.api('POST', refPath, {})).body.url === sharedUrl);
   const html = await (await fetch(`${BASE}/games/${gid}/1.0.1/index.html`)).text();
   check('Game files come back from object storage after the disk is wiped', html.includes('v1.0.1'));
   // Several requests for the same missing file at once (a video's Range requests) share one download.

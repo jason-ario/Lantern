@@ -8,6 +8,7 @@ const enabled = process.env.VIBE_PASSES_ENABLED === '1' && stripeEnabled() &&
   !!STRIPE_WEBHOOK_SECRET && PUBLIC_URL.startsWith('https://') && ACCOUNT_MODE === 'accounts';
 const price = 499;
 const active = p => p.until > Date.now() && !p.refunded && p.demo === demo;
+export const supporters = id => db.filter('passes', p => p.channel === id && active(p)).length;
 export const hasPass = (member, channel) => !!db.find('passes', p =>
   p.member === member && p.channel === channel && active(p));
 
@@ -111,7 +112,7 @@ export function configurePasses({giftAudience,route,fail,limit,samples,publicStr
     member:!!user && hasPass(user.id,params.id),demo
   }),{public:true});
   route('GET','/api/passes',({user})=>({
-    supporters:db.filter('passes',p=>p.channel===user.id && active(p)).length,
+    supporters:supporters(user.id),
     passes:db.filter('passes',p=>p.demo===demo && (p.buyer===user.id || p.member===user.id) &&
       (p.pending || p.until || p.code || p.refunded)).reverse().map(p=>({
         id:p.id,name:p.name,direct:p.direct,until:p.until,active:active(p),sent:p.gift && p.buyer===user.id,

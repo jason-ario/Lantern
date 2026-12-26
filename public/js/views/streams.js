@@ -13,22 +13,24 @@ async function directory(){
   return result.rooms;
 }
 import { api } from '../api.js';
-import { state } from '../state.js';
-import { esc, capsule, toast } from '../ui.js';
+import { openCheckout } from './checkout.js';
+import { state, onChange, released } from '../state.js';
+import { esc, capsule, toast, price } from '../ui.js';
 const service = api.streams;
 const categories = [
   'Game development',
+  'Gameplay',
   'Vibe coding',
   'Art & animation',
   'Playtesting',
 ];
 const options = categories.map((c) => `<option>${esc(c)}</option>`).join('');
 const titleLink = (r) =>
-  r.game
+  state.byId.has(r.game)
     ? `<a href="/app/${esc(r.game)}" data-link>${esc(state.byId.get(r.game)?.title)} →</a>`
     : '';
 const card = (r,replay=false) =>
-  `<a class="streamCard" href="/watch/${replay?"replay-":""}${r.id}" data-link><div>${r.game ? `<img src="${esc(state.byId.get(r.game)?.media.header)}" alt="">` : ''}<strong class="${replay?"past":""}">${replay?"REPLAY":"● LIVE"}</strong></div><b>${esc(r.title)}</b><small>${esc(r.creator)} · ${esc(r.category)}</small></a>`;
+  `<a class="streamCard" href="/watch/${replay?"replay-":""}${r.id}" data-link><div>${state.byId.has(r.game) ? `<img src="${esc(state.byId.get(r.game)?.media.header)}" alt="">` : ''}<strong class="${replay?"past":""}">${replay?"REPLAY":"● LIVE"}</strong></div><b>${esc(r.title)}</b><small>${esc(r.creator)} · ${esc(r.category)}${r.category==='Gameplay' ? ` · ${esc(state.byId.get(r.game)?.title || '')}` : ''}</small></a>`;
 const start =
   '<a href="/broadcast" class="btn btn-play" data-link>Start vibe streaming</a>';
 const empty = `<p>No one is broadcasting right now. <a href="/creators" data-link>Explore creators →</a></p>`;
@@ -110,6 +112,43 @@ function poll(root, id, preview = false) {
 }
 export const signal = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></svg>';
 const art = r => r.art === 0 ? '<img src="/premiere/1.jpg" alt="Good Boy gameplay">' : `<span class="scene scene${r.art}"></span>`;
+// Update the offer without replacing the video or interrupting chat.
+function mountGameOffer(root, id, stream) {
+  const offer = root.querySelector('.streamGame');
+  if (!id || !offer) return;
+  function render() {
+    const game = state.byId.get(id);
+    if (!game || game.unlisted || game.listing !== 'live') {
+      offer.replaceChildren();
+      return;
+    }
+    let action = '<span class="muted">Coming soon</span>';
+    if (game.status === 'released' && game.version) {
+      action = state.owned.has(id)
+        ? `<a class="btn btn-play" href="/play/${esc(id)}" data-link>Play now</a>`
+        : `<button class="btn btn-buy">${game.priceCents ? 'Buy · ' + price(game.priceCents) : 'Add to library · Free'}</button>`;
+    }
+    offer.innerHTML = `<a href="/app/${esc(id)}" data-link>
+      <img src="${esc(game.media.header)}" alt="">
+      <span><b>${esc(game.title)}</b><small class="muted">${esc(game.developer?.name || '')}</small></span>
+    </a>${action}`;
+    const buy = offer.querySelector('button');
+    if (buy && game.priceCents && state.features.streamerShare) {
+      const disclosure = document.createElement('small');
+      disclosure.className = 'muted';
+      disclosure.textContent = 'The streamer may earn a commission on this purchase.';
+      offer.querySelector('span').append(disclosure);
+    }
+    if (buy) buy.onclick = async () => {
+      buy.disabled = true;
+      try { await openCheckout(game, { stream }); }
+      finally { buy.disabled = false; }
+    };
+  }
+  render();
+  return onChange(render);
+}
+
 function watchLayout(box,r,sample=false){
   const game=state.byId.get(r.game);
   const url=location.href;
@@ -117,16 +156,17 @@ function watchLayout(box,r,sample=false){
     `<video controls muted playsinline ${sample?'loop poster="/premiere/1.jpg"':'autoplay'}></video>`;
   box.innerHTML=`<section class="watchMain">
     <div class="watchVideo">${media}</div>
+    ${sample ? '' : '<div class="streamGame"></div>'}
     <div class="watchInfo">
       <div class="watchFace">${portrait({...r,name:r.creator,image:game?.media.cover})}<small class="liveStatus">${sample?'PREVIEW':'LIVE'}</small></div>
       <div class="watchDetails"><h2>${esc(r.creator)}</h2><h1>${esc(r.title)}</h1>
-      <div>${sample?r.name:titleLink(r)}</div><div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,5).map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>
+      ${sample?`<div>${r.name}</div>`:''}<div class="prem-tags">${[r.category,...(game?.tags||[])].slice(0,5).map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>
       <div class="watchActions">${r.mine?'':followButton({id:sample?r.id:r.channelId,following:r.following})}
       ${sample?'':'<small class="watchCount"></small>'}
       <div class="passActions"></div><button class="btn btn-sm" id="shareRoom">Copy link</button>
       ${!sample&&(r.mine||state.creator.admin)?'<button class="btn" id="endRoom">End stream</button>':''}</div>
     </div>
-    <div class="watchAbout"><h3>About ${esc(r.creator)}</h3>
+    <div class="watchAbout"><h3>About ${esc(game?.title || r.creator)}</h3>
       <p>${sample?'This is a sample broadcast for '+r.name+'.':esc(game?.shortDescription||r.category)}</p>
       <a href="/live" data-link>Explore vibe streams →</a></div>
   </section>
@@ -266,6 +306,7 @@ function mountReplays(root,limit=4){
 export {mountReplays};
 
 function replayPage(root,id){
+  let stopOffer;
   let closed=false,version=0;
   root.innerHTML='<div class="page livePage"><div role="status" aria-label="Loading replay" class="skeleton-hero"></div></div>';
   service.replays().then(rows=>{
@@ -276,7 +317,7 @@ function replayPage(root,id){
       <div class="replayPlayer"><video controls playsinline muted></video>
       <input type="range" min="1" max="${r.count}" value="1" aria-label="Replay position"></div>
       <p role="status">Replay · ${esc(r.creator)} · ${new Date(r.date).toLocaleDateString()}</p>
-      <h1>${esc(r.title)}</h1>${titleLink(r)}${r.canRemove?'<button class="btn">Remove replay</button>':''}</div>`;
+      <h1>${esc(r.title)}</h1><div class="streamGame"></div>${r.canRemove?'<button class="btn" data-remove>Remove replay</button>':''}</div>`;
     const video=root.querySelector('video'),bar=root.querySelector('input'),status=root.querySelector('[role=status]');
     let next;
     async function play(n,part){
@@ -296,13 +337,14 @@ function replayPage(root,id){
       video.onplay=()=>{video.onplay=null;play(1)};
     }
     bar.onchange=()=>{video.onplay=null;play(Number(bar.value))};
-    root.querySelector('button')?.addEventListener('click',async()=>{
+    stopOffer = mountGameOffer(root, r.game, 'replay-' + r.id);
+    root.querySelector('[data-remove]')?.addEventListener('click',async()=>{
       if(!confirm('Permanently remove this replay?'))return;
       try{await service.removeReplay(id);if(!closed)location.href='/live'}catch(e){toast(esc(e.message))}
     });
     play(1);
   }).catch(e=>{if(!closed)root.textContent=e.message});
-  return ()=>{closed=true;root.querySelector('video')?.pause()};
+  return ()=>{closed=true;stopOffer?.();root.querySelector('video')?.pause()};
 }
 
 export const live = {
@@ -358,7 +400,7 @@ export const creators = {
     ];
     root.innerHTML = `<section class="page livePage"><h1>${esc(id ? games[0]?.developer.name || 'Creator unavailable' : 'Creators')}</h1>
  <p>Make, promote and sell your game. Stream your build, invite players to test a demo and share the finished game with your audience.</p>
- <div class="airActions">${start}<a class="btn" href="/publish" data-link>Publish a game</a><a class="btn" href="/developers" data-link>Creator guide & SDK</a></div>
+ <div class="airActions">${start}<a class="btn" href="/dashboard" data-link>Creator dashboard</a><a class="btn" href="/publish" data-link>Publish a game</a><a class="btn" href="/developers" data-link>Creator guide & SDK</a></div>
  ${!id?`<div class="sec-h"><h2>Channels</h2></div>
  <div class="channelTabs"><a href="/creators" data-link aria-current="${!only}">All creators</a><a href="/creators?following=1" data-link aria-current="${only}">Following</a></div>
  <div id="creatorFollowing" data-only="${only}"></div>`:''}
@@ -423,7 +465,9 @@ export const watch = {
           ?.addEventListener('click', () =>
             service.stop(id).catch((e) => toast(esc(e.message))),
           );
-        stop = poll(box, id);
+        const stopOffer = mountGameOffer(box, r.game, r.id);
+        const stopVideo = poll(box, id);
+        stop = () => { stopOffer?.(); stopVideo(); };
       })
       .catch((e) => (box.textContent = e.message));
     return () => {
@@ -440,13 +484,15 @@ export const broadcast = {
       return;
     }
     root.innerHTML = `<section class="page livePage"><h1>Start vibe streaming</h1>
+ <a href="/dashboard" data-link>Creator dashboard →</a>
  <div class="sourceModes" role="group" aria-label="Broadcast source">
  <button data-source="browser">Share screen</button>
  <button data-source="encoder">OBS / Streaming software</button></div>
  <p id="sourceHelp"></p><form class="airForm">
- <input name="title" aria-label="Stream title" required maxlength="100" placeholder="What are you building?">
+ <input name="title" aria-label="Stream title" required maxlength="100" placeholder="What are you streaming?">
  <select name="category" aria-label="Category">${options}</select>
- <select name="game" aria-label="Game"><option value="">No linked game</option></select>
+ <select name="game" aria-label="Game" aria-describedby="gameHelp"><option value="">No linked game</option></select>
+ <small class="muted" id="gameHelp"></small>
  <label><input name="mic" type="checkbox"> Include microphone</label>
  <label><input name="save" type="checkbox"> Publish a replay for up to 7 days (first 256 MB, subject to available space)</label>
  <button class="btn btn-play">Share screen and start</button></form>
@@ -473,16 +519,31 @@ export const broadcast = {
       form.querySelector('button').disabled = active;
       root.querySelectorAll('[data-source]').forEach(b=>b.disabled=active);
       form.elements.save.disabled = active;
+      form.elements.category.disabled = form.elements.game.disabled = active;
       end.hidden = !active;
     }
-    api.creator
-      .games()
-      .then((games) =>
-        games
-          .filter((g) => g.mine && state.games.some((v) => v.id === g.id))
-          .forEach((g) => form.elements.game.add(new Option(g.title, g.id))),
-      )
-      .catch(() => {});
+    const { category, game } = form.elements;
+    let mine = [];
+    function updateGames() {
+      const gameplay = category.value === 'Gameplay';
+      const previous = game.value;
+      game.required = gameplay;
+      game.replaceChildren(new Option(gameplay ? 'Choose the game you’re playing' : 'No linked game', ''));
+      const games = gameplay ? released().filter(g => g.version) : mine;
+      for (const g of games.sort((a,b) => a.title.localeCompare(b.title))) {
+        game.add(new Option(g.developer?.name ? `${g.title} — ${g.developer.name}` : g.title, g.id));
+      }
+      if (games.some(g => g.id === previous)) game.value = previous;
+      root.querySelector('#gameHelp').textContent = gameplay
+        ? games.length ? `Viewers can buy directly from your stream and replay. Earn ${Math.round(state.features.streamerShare * 100)}% of net sales on other publishers’ games.` : 'There are no released games in the store yet.'
+        : 'Playing a game? Choose Gameplay to link any released store game.';
+    }
+    category.onchange = updateGames;
+    updateGames();
+    api.creator.games().then(games => {
+      mine = games.filter(g => g.mine && state.games.some(v => v.id === g.id));
+      if (category.value !== 'Gameplay') updateGames();
+    }).catch(() => {});
     let stream,
       id,
       timer,
@@ -595,12 +656,12 @@ export const broadcast = {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const n = ++run;
-      const save=form.elements.save.checked;
+      const details = {...Object.fromEntries(new FormData(form)), save:form.elements.save.checked};
       serviceDisabled(true);
       const active = () => n === run && !closed;
       try {
         if(external){
-          const room=await service.start({...Object.fromEntries(new FormData(form)),encoder:true,save});
+          const room=await service.start({...details,encoder:true});
           if(active())showEncoder(room);
           return;
         }
@@ -634,9 +695,7 @@ export const broadcast = {
           }
           capture.addTrack(mic.getAudioTracks()[0]);
         }
-        const room = await service.start(
-          {...Object.fromEntries(new FormData(form)),save},
-        );
+        const room = await service.start(details);
         if (!active()) {
           await service.stop(room.id);
           return;
@@ -674,7 +733,7 @@ export const broadcast = {
                 data: btoa(binary),
               });
               if (active()) {
-                if(save&&!saving)status.textContent="Live · Replay storage full or unavailable. Further video will not be saved.";
+                if(details.save&&!saving)status.textContent="Live · Replay storage full or unavailable. Further video will not be saved.";
                 service
                   .poll(room.id, seq)
                   .then((r) => {

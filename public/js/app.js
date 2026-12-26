@@ -38,6 +38,7 @@ const routes = [
   [/^\/library\/([^/]+)\/?$/, library, 'library'],
   [/^\/wishlist\/?$/, wishlist, 'wishlist'],
   [/^\/profile\/?$/, profile, 'profile'],
+  [/^\/dashboard\/?$/, publish.dashboard, 'publish'],
   [/^\/publish\/?$/, publish, 'publish'],
   [/^\/developers\/?$/, developers, 'creators'],
   [/^\/play\/([^/]+)\/?$/, play, null],

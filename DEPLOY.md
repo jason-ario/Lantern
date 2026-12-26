@@ -28,6 +28,7 @@ Vibe-Games is one Node process with no dependencies. It needs **Node 22+** and, 
 | `STRIPE_SECRET_KEY` | *(none)* | Turns on real payments with Stripe Checkout. Use a test key (`sk_test_…`) first. When unset, the fake "Vibe Wallet" is used. |
 | `STRIPE_WEBHOOK_SECRET` | *(none)* | Signing secret (`whsec_…`) for the webhook endpoint `PUBLIC_URL/api/stripe/webhook`. |
 | `CURRENCY` | `usd` | Checkout currency. |
+| `STREAMER_SHARE` | `0.05` | Fraction of net revenue paid to qualifying streamers on referral links, live streams and replay purchases. Capped at the remaining platform share. Set to `0` to disable commissions. |
 | `CREATOR_SHARE` | `0.9` | The creators' share of each sale, shown in the creator guide and on the Publish page. `0.9` means a 90/10 split. |
 | `DEMO_CONTENT` | `everyone` locally, `off` on a real host | Sample content: the fictional demo games and their reviews. `off` hides them, `admins` shows them only to people with creator access (marked "Sample"), `everyone` shows them to all. Once an admin changes it in **Admin → Settings**, the saved choice wins over this variable. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(none)* | Enable "Continue with Google". |

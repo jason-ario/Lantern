@@ -13,7 +13,7 @@ function row(c){
   const href=c.room?'/watch/'+encodeURIComponent(c.room):c.studio?'/creators/'+encodeURIComponent(c.studio):'/creators?following=1';
   const label=c.live?'Live':c.preview?'Preview':'Offline';
   return `<a data-link href="${href}" class="channelRow" title="${esc(c.name)} · ${label}">
-    ${portrait(c)}<span><b>${esc(c.name)}</b><small>${esc(c.category||c.game||'Offline')}</small></span>
+    ${portrait(c)}<span><b>${esc(c.name)}</b><small>${esc(c.category==='Gameplay'&&c.game?c.game:c.category||c.game||'Offline')}</small></span>
     <em class="${c.live?'now':''}">${label}</em></a>`;
 }
 export function followButton(c){

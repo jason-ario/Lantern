@@ -1209,6 +1209,15 @@ body.in-game .site-footer { display: none; }
 .pub-lock .f.check { margin: 12px 0; }
 .pub-lock .f.check a { color: var(--play-2); text-decoration: underline; }
 .pub-admin-login { margin-top: 18px; }
+.refTools { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0 8px }
+.refTools :is(select,input) { flex:1 1 220px; min-width:0; padding:10px; border:1px solid var(--line); background:var(--bg-2); color:inherit; border-radius:var(--r) }
+.refTools input { flex-grow:2 }
+#refStatus { display:block; min-height:20px; color:var(--play) }
+.streamHistory { overflow-x:auto }
+.streamHistory table { width:100%; text-align:right; border-collapse:collapse }
+.streamHistory th,.streamHistory td { padding:12px; border-bottom:1px solid var(--line) }
+.streamHistory :is(th,td):first-child { text-align:left; min-width:200px; overflow-wrap:anywhere }
+.streamHistory small { display:block; color:var(--text-3); margin-top:4px }
 .payouts { margin-bottom: 18px; }
 .po-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .po-head h3 { margin: 0 !important; }
@@ -2026,6 +2035,11 @@ body.railCompact.withChannels{--rail:62px}
  .deckArrow{width:6%;font-size:26px}
 }
 /* Watch room */
+.streamGame:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 20px;background:var(--panel)}
+.streamGame>a:first-child{display:flex;align-items:center;flex:1 1 180px;gap:12px;min-width:0;overflow-wrap:anywhere}
+.streamGame img{width:84px;aspect-ratio:2/1;object-fit:cover;border-radius:6px}
+.streamGame small{display:block;margin-top:3px}
+.streamGame>a:hover b{text-decoration:underline}
 .airRoom.watching{padding:0;gap:0;grid-template-columns:minmax(0,1fr) clamp(270px,22vw,360px);align-items:start}
 .watchVideo{background:#000}
 .watchVideo video,.watchVideo .teaser{aspect-ratio:16/9;display:block;width:100%;object-fit:contain;margin:0;max-height:calc(100dvh - var(--nav-h) - 105px)}

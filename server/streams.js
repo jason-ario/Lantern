@@ -1,4 +1,5 @@
 // Public replays contain completed media segments only. No chat or viewer data.
+import * as db from './db.js';
 import {hasPass} from './passes.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -142,7 +143,10 @@ export function configureStreams({
       if(account&&!map.has(id))add(id,account.displayName);
     }
     for(const r of rooms.values()){
-      if(r.seq&&visible(r))add(r.owner,r.name,{room:r.id,category:r.category,live:true});
+      if(r.seq&&visible(r))add(r.owner,r.name,{
+        room:r.id,category:r.category,live:true,
+        ...(r.game ? {game:listed(r.game).title} : {})
+      });
     }
     if(publicStreams(session).previews){
       for(const s of samples)add(s.id,s.creator,{room:s.id,game:s.name,preview:true,art:s.art});
@@ -283,7 +287,12 @@ export function configureStreams({
       .slice(0, 100);
     if (!title) fail(400, 'Name your stream');
     const game = String(body.game || '');
-    if (game && listed(game)?.publishedBy !== user.id)
+    const category = String(body.category || 'Game development').slice(0, 40);
+    const linked = game && listed(game);
+    if (category === 'Gameplay') {
+      if (linked?.status !== 'released' || !linked.currentVersionId)
+        fail(400, 'Choose a released game from the store');
+    } else if (game && linked?.publishedBy !== user.id)
       fail(403, 'Select one of your published games');
     expire();
     for (const r of rooms.values())
@@ -300,7 +309,7 @@ export function configureStreams({
       id,
       title,
       game,
-      category: String(body.category || 'Game development').slice(0, 40),
+      category,
       name: user.displayName,
       owner: user.id,
       encoder,
@@ -344,6 +353,12 @@ export function configureStreams({
     r.segments.push({ seq: ++r.seq, type: body.type, data: body.data });
     if (r.segments.length > 4) r.segments.shift();
     r.updated = Date.now();
+    if (!r.stats) {
+      r.stats = db.insert('broadcasts', {
+        id:r.id, owner:r.owner, title:r.title, game:r.game, category:r.category,
+        startedAt:db.now(), peak:0, messages:0,
+      });
+    }
     savePart(r,r.segments.at(-1));
     return { seq: r.seq, saving:r.save };
   }
@@ -360,6 +375,7 @@ export function configureStreams({
       const now=Date.now();
       for(const [key,t] of r.viewers)if(now-t.time>15000)r.viewers.delete(key);
       if(viewer&&/^[a-f0-9-]{36}$/.test(viewer)&&r.viewers.size<10000)r.viewers.set(viewer,{time:now,id:user?.id});
+      if (r.stats && r.viewers.size > r.stats.peak) db.update(r.stats, { peak:r.viewers.size });
       const chat=r.chat.map(({author,...row})=>({...row,giftable:!!author && author!==r.owner && author!==user?.id && !row.member}));
       return { segment, chat, member:!!user && hasPass(user.id,r.owner), locked:!!r.locked, viewers:r.viewers.size };
     },
@@ -373,6 +389,7 @@ export function configureStreams({
       .trim()
       .slice(0, 280);
     if (!text) fail(400, 'Enter a message');
+    if (r.stats) db.update(r.stats, { messages:r.stats.messages + 1 });
     r.chat.push({ author:user.id, id:randomUUID(), time:Date.now(), name: user.displayName, member:hasPass(user.id,r.owner), text });
     if (r.chat.length > 40) r.chat.shift();
     return { ok: true };
@@ -385,4 +402,16 @@ export function configureStreams({
     rooms.delete(params.id);
     return { ok: true };
   });
+
+  // Resolve only a public broadcast for the purchased game. Never accept a
+  // beneficiary or a commission amount supplied by a checkout client.
+  return function referral(source, game, buyer) {
+    if (typeof source !== 'string') return {};
+    expire();
+    const replay = source.startsWith('replay-');
+    const r = replay ? archives.get(source.slice(7)) : rooms.get(source);
+    if (replay ? !replayVisible(r) : !visible(r) || !r.seq) return {};
+    if (r.game !== game.id || r.owner === buyer.id || !userById(r.owner)) return {};
+    return { streamId:r.id, streamerId:r.owner, streamTitle:r.title, replay };
+  };
 }

@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 export const TABLES = [
   'users', 'authSessions', 'developers', 'games', 'gameVersions', 'achievements',
   'ownerships', 'wishlists', 'saves', 'userAchievements', 'playSessions', 'orders',
-  'reviews', 'settings', 'reports', 'tokens', 'earnings', 'outbox', 'passes',
+  'reviews', 'settings', 'reports', 'tokens', 'earnings', 'outbox', 'passes', 'broadcasts', 'referrals',
 ];
 
 // Stable key per row (tables without an `id` use their natural composite key).

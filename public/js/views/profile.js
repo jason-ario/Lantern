@@ -22,6 +22,7 @@ export async function render(root, _, query) {
         </div>
       </div>
       ${p.user.email && !p.user.emailVerified ? `<div class="guest-cta verify-cta"><div><b>Confirm your email.</b><span class="muted">We sent a link to ${esc(p.user.email)}. Confirming lets you publish games and recover your account.</span></div><div class="guest-cta-actions"><button class="btn btn-buy" id="resendVerify">Resend link</button></div></div>` : ''}
+      ${state.creator.canPublish ? '<a class="btn btn-ghost" href="/dashboard" data-link>Creator dashboard →</a>' : ''}
       <details id="passes"></details><div class="pf-stats">
         <div><b>${s.owned}</b><span>Games owned</span></div>
         <div><b>${s.played}</b><span>Games played</span></div>

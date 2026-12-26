@@ -4,7 +4,7 @@ import { state, toggleWishlist, onChange } from '../state.js';
 import { openAuth, requireAccount } from './auth.js';
 import { avatar, esc, logo, price, ratingLabel, tagChips, date, bytes, hours, ago, icons, toast, modal, rankBadges, gameFacts, vibeChips, vibeTime, $, $$ } from '../ui.js';
 import { storeBar, bindStoreBar } from './store.js';
-import { openCheckout } from './checkout.js';
+import { openCheckout, referralFor } from './checkout.js';
 import { adSlot, fillAds } from '../ads.js';
 
 const FEATURE_ICONS = { 'Cloud Saves': icons.cloud, Achievements: icons.trophy, 'Instant Play': icons.bolt, 'Offline Progress': icons.clock };
@@ -13,7 +13,9 @@ export async function render(root, [id], query) {
   if (query?.get('checkout') === 'cancelled') toast('Checkout cancelled — you were not charged');
   root.innerHTML = `${storeBar()}<div class="page"><div class="skeleton-hero"></div></div>`;
   bindStoreBar(root);
-  const g = await api.game(id);
+  const ref = query?.get('ref');
+  const g = await api.game(id, /^[a-f0-9]{32}$/.test(ref) ? ref : undefined);
+  const referred = referralFor(id, g.referral);
   // Gallery: the trailer (when there is one) always comes first, then the banner, then screenshots.
   const media = [
     ...(g.media.trailer ? [{ video: g.media.trailer }] : []),
@@ -47,6 +49,7 @@ export async function render(root, [id], query) {
         <div class="bb-row"><span class="muted">No installation required. A ${g.demo.minutes}-minute demo, and your progress carries over if you ${g.priceCents ? 'buy' : 'keep it'}.</span>
         <a class="btn btn-demo btn-lg" href="/play/${esc(g.id)}?demo=1" data-link>${icons.play} Try demo</a></div></div>`;
     }
+    if (referred && g.priceCents) html += '<p class="muted small">The creator who shared this game may earn a commission on your purchase.</p>';
     html += `<div class="buy-box"><div class="bb-title">${g.priceCents ? 'Buy' : 'Get'} ${esc(g.title)}</div>
       <div class="bb-row"><span class="muted">${g.version?.placeholder ? 'Prototype: this title launches a placeholder build.' : 'Yours forever. Plays in any browser today, desktop app soon.'}</span>
       <div class="bb-actions"><div class="bb-price">${price(g.priceCents)}</div><button class="btn btn-buy btn-lg" data-buy>${g.priceCents ? 'Buy' : 'Add to library'}</button></div></div></div>`;

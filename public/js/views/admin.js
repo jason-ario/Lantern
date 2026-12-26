@@ -190,7 +190,8 @@ async function renderOrders(el, q = '') {
     ${rows.map((o) => `<tr>
       <td class="mono">${esc(o.id)}<div class="muted small">${date(o.paidAt ?? o.createdAt)} · ${esc(o.provider)}</div></td>
       <td>${esc(o.title)}</td>
-      <td>${esc(o.buyer?.name ?? '—')}<div class="muted small">${esc(o.buyer?.email ?? 'guest')}</div></td>
+      <td>${esc(o.buyer?.name ?? '—')}<div class="muted small">${esc(o.buyer?.email ?? 'guest')}</div>
+        ${o.streamer ? `<div class="small">Via ${esc(o.streamer.name)} · ${o.referral ? 'Referral link' : esc(o.streamTitle) + (o.replay ? ' (replay)' : ' (live)')}</div>` : ''}</td>
       <td>${price(o.amountCents)}${o.taxCents ? ` <span class="muted small">+ ${price(o.taxCents)} tax</span>` : ''}</td>
       <td>${o.status === 'refunded' ? `<span class="lst lst-removed">Refunded</span><div class="muted small">by ${esc(o.refundedBy ?? '')}</div>` : `<span class="lst lst-live">${esc(o.status)}</span>`}</td>
       <td class="adm-row-actions">${o.status === 'paid' ? `<button class="btn btn-ghost btn-sm" data-refund="${esc(o.id)}">Refund</button>` : ''}</td>

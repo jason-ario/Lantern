@@ -73,6 +73,11 @@ export const SAMPLE_PRICES = env.SAMPLE_PRICES === '1';
 // each sale's net revenue (after payment processing fees, taxes and refunds).
 export const CREATOR_SHARE = Math.min(1, Math.max(0, Number(env.CREATOR_SHARE ?? 0.9)));
 
+// Stream commissions come out of the platform share, never the publisher's.
+const streamRate = Number(env.STREAMER_SHARE ?? 0.05);
+if (!Number.isFinite(streamRate) || streamRate < 0 || streamRate > 1) throw Error('Invalid STREAMER_SHARE');
+export const STREAMER_SHARE = Math.min(streamRate, Math.round((1 - CREATOR_SHARE) * 1e8) / 1e8);
+
 // ---------------- launch settings ----------------
 // Database: PostgreSQL when set (e.g. Render's internal database URL); JSON file otherwise.
 export const DATABASE_URL = env.DATABASE_URL ?? '';

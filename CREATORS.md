@@ -8,11 +8,19 @@ You vibed it. Now ship it. If you built it with AI and it runs in a browser, it 
 
 ## 1. Earning money
 
-- **You keep 90% of every sale.** Vibe-Games keeps 10% to run the store, hosting, downloads and cloud saves.
+- **Publishers keep 90% of net revenue** under the default split. For eligible stream sales, the streamer earns 5% and Vibe-Games keeps 5%. Each payout rounds down to whole cents.
+- **Streaming someone else’s game?** Choose Gameplay at `/broadcast` and select the game. Viewers can buy directly from the live stream or its public replay. Self-purchases, free claims and your own games earn no extra commission. Refunds reverse commissions.
+- **Creator dashboard** at `/dashboard` shows channel activity, sales and payouts. Demo wallet earnings are for testing only.
 - **One-time purchase.** Choose a price tier from $2.99 to $19.99, or make the game free. There are no subscriptions, ads or per-play fees.
 - **Demos sell games.** The optional 5-minute demo lets anyone try the game first. Their progress carries into the full game when they buy.
 - **Updates are free to ship.** Owners get every update at no extra cost.
 - **Track sales** under **Publish → Your games**. Each game shows its sales and your share.
+
+### Sharing a referral link
+
+Open **Creator dashboard → Game referral links**, select another publisher’s released paid game and choose **Create and copy link**. The same game always gives you the same link. Use it in a Twitch panel, a YouTube description or a social post, even when you’re offline. Include a disclosure such as “I earn a commission if you buy through this link.”
+
+The latest valid link for that game gets credit if the buyer starts checkout in the same browser tab, including after signing in or playing the demo. Direct purchases from a live stream or replay credit that broadcast instead. Each order earns at most one commission. The dashboard shows link sales, refunds and commissions by game.
 
 > **Payouts.** Your share is 90% of *net* revenue: the price minus sales tax/VAT and the card processing fee. Payouts go through Stripe Connect: set them up once under **Publish → Payouts**, then each sale is transferred to you automatically. Earnings made before setup are held and sent when you finish; refunded sales are reversed. Operators can change the split with the `CREATOR_SHARE` environment variable. The full terms are in the Creator Agreement (`/legal/creators`).
 

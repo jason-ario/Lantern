@@ -1,4 +1,4 @@
-import { configurePasses, passEvent } from './passes.js';
+import { configurePasses, passEvent, supporters } from './passes.js';
 import { samples } from '../public/js/stream-samples.js';
 import { configureStreams, giftAudience } from './streams.js';
 // PLATFORM SERVICES (REST API)
@@ -15,7 +15,7 @@ import { startUpload, appendPart, inspectUpload, readyUpload, installUpload } fr
 import { inspectPackage, installPackage, PUBLISHED_PACKAGES_DIR, packageDir } from './packages.js';
 import { art, paletteFromSeed } from './art.js';
 import { rankings, publicRank, creatorRank } from './ranking.js';
-import { USER_MEDIA_DIR, BUILTIN_PACKAGES_DIR, ADMIN_PASSWORD, ADMIN_OPEN, ACCOUNT_MODE, PUBLIC_URL, GAMES_ORIGIN, CURRENCY, CREATOR_SHARE, DEMO_CONTENT_DEFAULT, DEMO_CONTENT_MODES, ADMIN_EMAILS, REQUIRE_APPROVAL_DEFAULT, REFUND_WINDOW_DAYS, REFUND_MAX_PLAY_MINUTES, TRAILER_MAX_MB } from './config.js';
+import { USER_MEDIA_DIR, BUILTIN_PACKAGES_DIR, ADMIN_PASSWORD, ADMIN_OPEN, ACCOUNT_MODE, PUBLIC_URL, GAMES_ORIGIN, CURRENCY, CREATOR_SHARE, STREAMER_SHARE, DEMO_CONTENT_DEFAULT, DEMO_CONTENT_MODES, ADMIN_EMAILS, REQUIRE_APPROVAL_DEFAULT, REFUND_WINDOW_DAYS, REFUND_MAX_PLAY_MINUTES, TRAILER_MAX_MB } from './config.js';
 import { putDir, putObject, putFile, storageEnabled, hasObject } from './storage.js';
 import { emails, emailEnabled } from './email.js';
 import { reportError } from './monitoring.js';
@@ -224,7 +224,7 @@ function playStats(userId, gameId) {
   return { playtimeSeconds: seconds, lastPlayedAt: last, sessions: sessions.length, achievements: { unlocked, total } };
 }
 
-const siteFeatures = () => ({ google: googleEnabled(), stripe: stripeEnabled(), currency: CURRENCY, gamesOrigin: GAMES_ORIGIN || null, signing: true, creatorShare: CREATOR_SHARE, trailerMaxMb: TRAILER_MAX_MB, requireApproval: requireApproval(), legal: LEGAL_VERSIONS });
+const siteFeatures = () => ({ google: googleEnabled(), stripe: stripeEnabled(), currency: CURRENCY, gamesOrigin: GAMES_ORIGIN || null, signing: true, creatorShare: CREATOR_SHARE, streamerShare: STREAMER_SHARE, trailerMaxMb: TRAILER_MAX_MB, requireApproval: requireApproval(), legal: LEGAL_VERSIONS });
 function userState(user, session) {
   if (!user) return {
     user: null,
@@ -289,7 +289,7 @@ route('GET','/api/admin/reviews',({session,url})=>{
 });
 
 configurePasses({giftAudience,route,fail,limit,samples,publicStreams});
-configureStreams({route,requireAdmin,samples,
+const resolveStream = configureStreams({route,requireAdmin,samples,
   catalog:()=>db.all('games').filter(storeListed),
   studioName:id=>db.get('developers',id)?.name,policy:streamPolicy,publicStreams,requireCreator,fail,limit,isAdmin,publicRoute:PUBLIC,
   listed(id){const g=db.get('games',id);return storeListed(g)?g:null},
@@ -318,11 +318,12 @@ route('GET', '/api/catalog', ({ user }) => {
   };
 }, PUBLIC);
 
-route('GET', '/api/games/:id', ({ user, session, params }) => {
+route('GET', '/api/games/:id', ({ user, session, params, url }) => {
   const g = requireGame(params.id);
   const unlocked = new Map(db.filter('userAchievements', (u) => u.userId === user?.id && u.gameId === g.id).map((u) => [u.achievementId, u.unlockedAt]));
   return {
     ...publicGame(g),
+    referral: resolveReferral(url.searchParams.get('ref'), g, user)?.id,
     achievements: db.filter('achievements', (a) => a.gameId === g.id).map((a) => ({ id: a.key, name: a.name, description: a.description, unlockedAt: unlocked.get(a.id) ?? null })),
     versions: db.filter('gameVersions', (v) => v.gameId === g.id).map((v) => ({ version: v.version, releasedAt: v.releasedAt, sizeBytes: v.sizeBytes, notes: v.notes, buildHash: v.buildHash, fileCount: v.files.length })),
     canUpdate: !!user && canUpdateGame(user, session, g),
@@ -330,6 +331,32 @@ route('GET', '/api/games/:id', ({ user, session, params }) => {
     play: user ? playStats(user.id, g.id) : null,
   };
 }, PUBLIC);
+
+function shareable(game, owner) {
+  return STREAMER_SHARE > 0 && storeListed(game) && game.status === 'released' &&
+    game.currentVersionId && game.priceCents > 0 && game.publishedBy !== owner;
+}
+
+function resolveReferral(code, game, buyer) {
+  if (typeof code !== 'string' || !/^[a-f0-9]{32}$/.test(code)) return;
+  const link = db.get('referrals', code);
+  if (!link || link.gameId !== game.id || !shareable(game, link.owner)) return;
+  const owner = db.get('users', link.owner);
+  if (!owner || owner.guest || owner.creator?.status === 'suspended' ||
+      owner.id === buyer?.id || (buyer && game.publishedBy === buyer.id)) return;
+  return link;
+}
+
+function attribution(body, game, buyer) {
+  const ref = resolveStream(body?.stream, game, buyer);
+  if (!ref.streamId) {
+    const link = resolveReferral(body?.referral, game, buyer);
+    if (!link) return {};
+    return { referralId:link.id, streamerId:link.owner, streamerShare:STREAMER_SHARE, publisherShare:CREATOR_SHARE };
+  }
+  const eligible = game.priceCents > 0 && game.publishedBy !== ref.streamerId && game.publishedBy !== buyer.id;
+  return { ...ref, streamerShare: eligible ? STREAMER_SHARE : 0, publisherShare: CREATOR_SHARE };
+}
 
 // ----- commerce (mocked payment) -----
 route('POST', '/api/games/:id/purchase', ({ user, session, params, body }) => {
@@ -339,7 +366,7 @@ route('POST', '/api/games/:id/purchase', ({ user, session, params, body }) => {
   if (owns(user.id, g.id)) fail(409, 'You already own this game');
   if (body?.paymentMethod !== 'demo-wallet') fail(400, 'Unsupported payment method');
   if (stripeEnabled() && g.priceCents > 0) fail(403, 'Payments on this server go through Stripe checkout');
-  const order = db.insert('orders', { id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: g.priceCents, currency: CURRENCY, provider: g.priceCents ? 'mock' : 'free', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
+  const order = db.insert('orders', { ...attribution(body, g, user), id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: g.priceCents, currency: CURRENCY, provider: g.priceCents ? 'mock' : 'free', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
   const ownership = fulfillOrder(order);
   return { ownership, order: publicOrder(order), state: userState(user, session) };
 });
@@ -788,6 +815,7 @@ function publicOrder(o) {
   return { id: o.id, gameId: o.gameId, title: g?.title ?? o.gameId, amountCents: o.amountCents, taxCents: o.taxCents ?? 0, currency: o.currency, provider: o.provider, status: o.status, createdAt: o.createdAt, paidAt: o.paidAt, refundedAt: o.refundedAt ?? null, refund: refundEligibility(o) };
 }
 function fulfillOrder(order) {
+  if (order.status === 'refunded') return;
   if (order.status !== 'paid') db.update(order, { status: 'paid', paidAt: db.now() });
   let own = db.find('ownerships', (r) => r.userId === order.userId && r.gameId === order.gameId);
   if (!own) {
@@ -799,19 +827,19 @@ function fulfillOrder(order) {
   if (!order.afterPaidAt) { db.update(order, { afterPaidAt: db.now() }); afterPaid(order).catch((err) => reportError(err, { where: 'afterPaid', orderId: order.id })); }
   return own;
 }
-route('POST', '/api/games/:id/checkout', async ({ user, session, params, ctx }) => {
+route('POST', '/api/games/:id/checkout', async ({ user, session, params, ctx, body }) => {
   const g = requireGame(params.id);
   if (g.status !== 'released' || !g.currentVersionId) fail(409, 'This game is not available for purchase yet');
   requireListed(g);
   if (owns(user.id, g.id)) fail(409, 'You already own this game');
   if (g.priceCents === 0) {
-    const order = db.insert('orders', { id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: 0, currency: CURRENCY, provider: 'free', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
+    const order = db.insert('orders', { ...attribution(body, g, user), id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: 0, currency: CURRENCY, provider: 'free', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
     fulfillOrder(order);
     return { status: 'paid', order: publicOrder(order), state: userState(user, session) };
   }
   if (!stripeEnabled()) return { status: 'mock' }; // client shows the Vibe Wallet (fake) checkout
   limit(`checkout:${user.id}`, 20, 10 * 60e3);
-  const order = db.insert('orders', { id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: g.priceCents, currency: CURRENCY, provider: 'stripe', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
+  const order = db.insert('orders', { ...attribution(body, g, user), id: db.id('ord'), userId: user.id, gameId: g.id, amountCents: g.priceCents, currency: CURRENCY, provider: 'stripe', status: 'pending', providerRef: null, createdAt: db.now(), paidAt: null });
   const base = baseUrl(ctx);
   const cs = await createCheckoutSession({
     order, game: g, email: user.email,
@@ -893,7 +921,7 @@ function salesSummary(gameId) {
   const paid = db.filter('orders', (o) => o.gameId === gameId && o.status === 'paid' && o.amountCents > 0);
   const real = paid.filter((o) => o.provider === 'stripe');
   const grossCents = paid.reduce((t, o) => t + (o.subtotalCents ?? o.amountCents), 0);
-  const earned = db.filter('earnings', (e) => e.gameId === gameId && e.status !== 'reversed' && e.status !== 'cancelled');
+  const earned = db.filter('earnings', (e) => e.gameId === gameId && e.role !== 'streamer' && ['pending','paid','test'].includes(e.status));
   return {
     count: paid.length, grossCents, share: CREATOR_SHARE, testCount: paid.length - real.length,
     creatorCents: earned.length ? earned.reduce((t, e) => t + e.amountCents, 0) : Math.floor(grossCents * CREATOR_SHARE),
@@ -1268,7 +1296,7 @@ function payoutView(user) {
     enabled: stripeEnabled(), connected: !!p.accountId, ready: !!p.ready, detailsSubmitted: !!p.detailsSubmitted, country: p.country ?? null,
     platformCountry: PLATFORM_COUNTRY, payoutCountries: PAYOUT_COUNTRIES,
     totals: { pendingCents: sum(['pending']), paidCents: sum(['paid']), reversedCents: sum(['reversed']), testCents: sum(['test']) },
-    recent: earned.slice(-25).reverse().map((e) => ({ id: e.id, gameId: e.gameId, title: db.get('games', e.gameId)?.title ?? e.gameId, amountCents: e.amountCents, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt ?? null })),
+    recent: earned.slice(-25).reverse().map((e) => ({ id: e.id, role:e.role ?? 'publisher', gameId: e.gameId, title: db.get('games', e.gameId)?.title ?? e.gameId, amountCents: e.amountCents, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt ?? null })),
   };
 }
 async function refreshPayoutAccount(user) {
@@ -1292,6 +1320,76 @@ async function onAccountUpdated(acct) {
     await settleCreator(user.id);
   }
 }
+function referralUrl(link, ctx) {
+  return `${baseUrl(ctx)}/app/${encodeURIComponent(link.gameId)}?ref=${link.id}`;
+}
+
+route('POST', '/api/creator/referrals/:id', ({ user, session, params, ctx }) => {
+  requireCreator(user, session);
+  const game = db.get('games', params.id);
+  if (user.creator?.status === 'suspended' || !shareable(game, user.id))
+    fail(400, 'Choose a released, paid game from another publisher');
+  let link = db.find('referrals', r => r.owner === user.id && r.gameId === game.id);
+  if (!link) {
+    limit('referrals:' + user.id, 60, 60000);
+    link = db.insert('referrals', {
+      id:crypto.randomBytes(16).toString('hex'), owner:user.id, gameId:game.id, createdAt:db.now(),
+    });
+  }
+  return { url:referralUrl(link, ctx) };
+});
+
+route('GET', '/api/creator/dashboard', ({ user, session, ctx }) => {
+  requireCreator(user, session);
+  const followers = db.filter('users', u => u.followedCreators?.includes(user.id)).length;
+  const commissions = new Map(db.filter('earnings', e => e.creatorId === user.id && e.role === 'streamer')
+    .map(e => [e.orderId, e]));
+  const rows = new Map();
+  function add(id, title, game, startedAt, peak = 0, messages = 0) {
+    rows.set(id, {
+      id, title, game: db.get('games', game)?.title ?? game, startedAt, peak, messages,
+      sales:0, replaySales:0, grossCents:0, pendingCents:0, paidCents:0,
+      testSales:0, testCents:0, claims:0, refunds:0, testRefunds:0,
+    });
+  }
+  for (const r of db.filter('broadcasts', r => r.owner === user.id))
+    add(r.id, r.title, r.game, r.startedAt, r.peak, r.messages);
+  const links = db.filter('referrals', r => r.owner === user.id);
+  const byGame = new Map(links.map(r => [r.gameId, r]));
+  const games = db.all('games').filter(g => shareable(g, user.id)).map(g => ({
+    id:g.id, title:g.title, url:byGame.has(g.id) ? referralUrl(byGame.get(g.id), ctx) : null,
+  }));
+  for (const link of links) {
+    add(link.id, 'Referral link', link.gameId, link.createdAt);
+    rows.get(link.id).referral = true;
+  }
+  for (const o of db.filter('orders', o => o.streamerId === user.id && ['paid','refunded'].includes(o.status))) {
+    // Replays recorded before analytics existed may have no broadcast row.
+    const key = o.referralId ?? o.streamId;
+    if (!rows.has(key)) add(key, o.streamTitle, o.gameId, null);
+    const r = rows.get(key);
+    const e = commissions.get(o.id);
+    if (o.status === 'refunded') {
+      if (o.provider === 'mock') r.testRefunds++;
+      else r.refunds++;
+    } else if (!o.amountCents) {
+      r.claims++;
+    } else if (o.provider === 'mock') {
+      r.testSales++;
+      if (e?.status === 'test') r.testCents += e.amountCents;
+    } else {
+      r.sales++;
+      if (o.replay) r.replaySales++;
+      r.grossCents += o.subtotalCents ?? o.amountCents;
+      if (e?.status === 'pending') r.pendingCents += e.amountCents;
+      if (e?.status === 'paid') r.paidCents += e.amountCents;
+    }
+  }
+  const history = [...rows.values()].reverse();
+  return { followers, supporters:supporters(user.id), games,
+    streams:history.filter(r => !r.referral), referrals:history.filter(r => r.referral) };
+
+});
 route('GET', '/api/creator/payouts', async ({ user, session }) => {
   requireCreator(user, session);
   try { await refreshPayoutAccount(user); } catch (err) { reportError(err, { where: 'refreshPayoutAccount' }); }
@@ -1332,14 +1430,25 @@ async function afterPaid(order) {
     } catch (err) { reportError(err, { where: 'saleDetails', orderId: order.id }); }
   }
   const creatorId = g?.publishedBy && g.source === 'published' ? g.publishedBy : null;
-  if (creatorId && order.amountCents > 0 && creatorId !== order.userId && !db.find('earnings', (e) => e.orderId === order.id)) {
+  if (order.status !== 'paid') return;
+  if (order.amountCents > 0) {
     const net = Math.max(0, (order.subtotalCents ?? order.amountCents) - (order.feeCents ?? estimateFee(order.amountCents)));
-    db.insert('earnings', {
-      id: db.id('ern'), orderId: order.id, gameId: order.gameId, creatorId, currency: order.currency,
-      grossCents: order.subtotalCents ?? order.amountCents, feeCents: order.feeCents ?? null, amountCents: Math.floor(net * CREATOR_SHARE),
-      status: order.provider === 'stripe' ? 'pending' : 'test', createdAt: db.now(),
-    });
-    if (order.provider === 'stripe') await settleCreator(creatorId);
+    const recipients = [
+      ['publisher', creatorId, order.publisherShare ?? CREATOR_SHARE],
+      ['streamer', order.streamerId, order.streamerShare ?? 0],
+    ];
+    const settle = [];
+    for (const [role, recipient, share] of recipients) {
+      if (!recipient || recipient === order.userId || (role === 'streamer' && !share)) continue;
+      if (db.find('earnings', e => e.orderId === order.id && e.creatorId === recipient)) continue;
+      db.insert('earnings', {
+        id: db.id('ern'), orderId: order.id, gameId: order.gameId, creatorId: recipient, role, currency: order.currency,
+        grossCents: order.subtotalCents ?? order.amountCents, feeCents: order.feeCents ?? null, amountCents: Math.floor(net * share),
+        status: order.provider === 'stripe' ? 'pending' : 'test', createdAt: db.now(),
+      });
+      if (order.provider === 'stripe') settle.push(recipient);
+    }
+    await Promise.all(settle.map(settleCreator));
   }
   if (order.amountCents > 0 && buyer?.email && !buyer.guest) {
     emails.receipt(buyer.email, {
@@ -1354,14 +1463,19 @@ const money = (cents, cur = CURRENCY) => new Intl.NumberFormat('en-US', { style:
 // Send every pending earning for a creator whose payout account is ready.
 async function settleCreator(creatorId) {
   const user = db.get('users', creatorId);
-  if (!stripeEnabled() || !user?.payouts?.ready) return 0;
+  if (!stripeEnabled() || !user?.payouts?.ready || user.creator?.status === 'suspended') return 0;
   let n = 0;
   for (const e of db.filter('earnings', (x) => x.creatorId === creatorId && x.status === 'pending')) {
     const order = db.get('orders', e.orderId);
     if (!order || order.status !== 'paid') { db.update(e, { status: 'cancelled' }); continue; }
     if (e.amountCents <= 0) { db.update(e, { status: 'paid', paidAt: db.now() }); continue; }
     try {
-      const tr = await createTransfer({ amount: e.amountCents, destination: user.payouts.accountId, chargeId: order.chargeId, orderId: order.id, currency: e.currency });
+      const tr = await createTransfer({ earningId:e.id, amount: e.amountCents, destination: user.payouts.accountId, chargeId: order.chargeId, orderId: order.id, currency: e.currency });
+      if (order.status === 'refunded') {
+        db.update(e, { transferId:tr.id });
+        await reverseEarning(e);
+        continue;
+      }
       db.update(e, { status: 'paid', transferId: tr.id, paidAt: db.now(), lastError: null });
       n++;
     } catch (err) {
@@ -1402,14 +1516,17 @@ async function refundOrder(order, { by, reason }) {
   }
   await finishRefund(order, { by, reason });
 }
+async function reverseEarning(e) {
+  try { await reverseTransfer(e.transferId); db.update(e, { status: 'reversed', reversedAt: db.now() }); }
+  catch (err) { db.update(e, { status: 'reversal_failed', lastError: err.message }); reportError(err, { where: 'reverseTransfer', earningId: e.id }); }
+}
 async function finishRefund(order, { by, reason }) {
   if (order.status === 'refunded') return;
   db.update(order, { status: 'refunded', refundedAt: db.now(), refundedBy: by, refundReason: String(reason ?? '').slice(0, 300) });
   db.remove('ownerships', (o) => o.userId === order.userId && o.gameId === order.gameId && o.orderId === order.id);
   for (const e of db.filter('earnings', (x) => x.orderId === order.id)) {
     if (e.status === 'paid' && e.transferId) {
-      try { await reverseTransfer(e.transferId); db.update(e, { status: 'reversed', reversedAt: db.now() }); }
-      catch (err) { db.update(e, { status: 'reversal_failed', lastError: err.message }); reportError(err, { where: 'reverseTransfer', earningId: e.id }); }
+      await reverseEarning(e);
     } else if (e.status === 'pending' || e.status === 'test') db.update(e, { status: 'cancelled' });
   }
   const buyer = db.get('users', order.userId);
@@ -1625,7 +1742,7 @@ route('GET', '/api/admin/orders', ({ session, url }) => {
   const q = String(url.searchParams.get('q') ?? '').trim().toLowerCase();
   return db.all('orders').filter((o) => o.amountCents > 0 && (!q || o.id.toLowerCase().includes(q) || (db.get('users', o.userId)?.email ?? '').includes(q) || o.gameId.includes(q)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100)
-    .map((o) => ({ ...publicOrder(o), buyer: userBrief(o.userId), refundedBy: o.refundedBy ?? null }));
+    .map((o) => ({ ...publicOrder(o), buyer: userBrief(o.userId), streamer: userBrief(o.streamerId), streamTitle:o.streamTitle, referral:!!o.referralId, replay:o.replay, refundedBy: o.refundedBy ?? null }));
 });
 route('POST', '/api/admin/orders/:id/refund', async ({ session, params, body }) => {
   requireAdmin(session);

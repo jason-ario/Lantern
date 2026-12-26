@@ -158,6 +158,98 @@ function renderLocked(root) {
   return null;
 }
 
+function bindReferralLinks(root, games) {
+  const picker = root.querySelector('#refGame');
+  if (!picker) return;
+  const output = root.querySelector('#refUrl');
+  const copy = root.querySelector('#refCopy');
+  const status = root.querySelector('#refStatus');
+  const selected = () => games.find(g => g.id === picker.value);
+  function showLink() {
+    const game = selected();
+    output.value = game?.url || '';
+    copy.disabled = !game;
+    status.textContent = '';
+    copy.textContent = game?.url ? 'Copy link' : 'Create and copy link';
+  }
+  picker.onchange = showLink;
+  output.onclick = () => output.select();
+  copy.onclick = async () => {
+    const game = selected();
+    picker.disabled = copy.disabled = true;
+    try {
+      if (!game.url) game.url = (await api.creator.referral(game.id)).url;
+      showLink();
+      await navigator.clipboard.writeText(game.url);
+      status.textContent = 'Link copied.';
+    } catch (err) {
+      if (game.url) {
+        output.select();
+        status.textContent = 'Copy the selected link manually.';
+      } else status.textContent = err.message;
+    } finally {
+      picker.disabled = copy.disabled = false;
+    }
+  };
+  showLink();
+}
+
+export const dashboard = {
+  async render(root) {
+    applyUserState(await api.state());
+    if (!state.creator.canPublish) return renderLocked(root);
+    const { followers, supporters, streams, games, referrals } = await api.creator.dashboard();
+    const all = [...streams, ...referrals];
+    const sum = (key, rows = all) => rows.reduce((n, row) => n + row[key], 0);
+    const rate = Math.round(state.features.streamerShare * 100);
+    const stats = [
+      ['Followers', followers], ['Active passes', supporters], ['Broadcasts', streams.length],
+      ['Peak live viewers', streams.reduce((n, row) => Math.max(n, row.peak), 0)],
+      ['Chat messages', sum('messages')], ['Live sales', sum('sales', streams) - sum('replaySales')], ['Link sales', sum('sales', referrals)],
+      ['Replay sales', sum('replaySales')], ['Free claims', sum('claims')], ['Refunds', sum('refunds')],
+      ['Game sales before fees', money(sum('grossCents'))],
+      ['Commission pending', money(sum('pendingCents'))], ['Commission paid', money(sum('paidCents'))],
+    ];
+    root.innerHTML = `<div class="page publish">
+      <div class="sec-h"><h1>Creator dashboard</h1>
+        <a class="btn btn-play" href="/broadcast" data-link>Start streaming</a>
+        <a class="btn" href="/publish" data-link>Publish a game</a></div>
+      <section class="panel payouts">
+        <h2>Game referral links</h2>
+        <p class="muted">Share your link on Twitch, YouTube or social media. Earn ${rate}% of net sales when someone buys that game in the same browser tab. Tell viewers you may earn a commission.</p>
+        ${games.length ? `<div class="refTools">
+          <select aria-label="Referral game" id="refGame"><option value="">Choose a game</option>${games.sort((a,b) => a.title.localeCompare(b.title)).map(g => `<option value="${esc(g.id)}">${esc(g.title)}</option>`).join('')}</select>
+          <input id="refUrl" aria-label="Your referral link" readonly placeholder="Your shareable link">
+          <button id="refCopy" class="btn btn-play" disabled>Create and copy link</button>
+        </div><small role="status" id="refStatus"></small>` : '<p>No eligible paid games are available right now.</p>'}
+        ${referrals.length ? `<div class="streamHistory"><table>
+          <thead><tr><th>Game</th><th>Link sales</th><th>Refunds</th><th>Pending</th><th>Paid</th></tr></thead>
+          <tbody>${referrals.map(r => `<tr><td><b>${esc(r.game)}</b>
+            ${r.testSales || r.testRefunds ? `<small>Test · ${r.testSales} sales · ${money(r.testCents)} commission · ${r.testRefunds} refunds</small>` : ''}</td>
+            <td>${r.sales}</td><td>${r.refunds}</td><td>${money(r.pendingCents)}</td><td>${money(r.paidCents)}</td></tr>`).join('')}</tbody>
+        </table></div>` : ''}
+      </section>
+      <section class="panel payouts">
+        <h2>Channel and referral totals</h2>
+        <p class="muted">Earn ${rate}% of net sales when viewers buy another publisher’s game through your link, stream or replay. Refunds remove the commission. Your own games earn the publisher share only.</p>
+        <div class="po-stats">${stats.map(([label,value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')}</div>
+        ${sum('testSales') || sum('testRefunds') ? `<p class="muted">Demo wallet · ${sum('testSales')} test sales · ${money(sum('testCents'))} test commission · ${sum('testRefunds')} test refunds</p>` : ''}
+        ${streams.length ? `<div class="streamHistory"><table>
+          <thead><tr><th>Broadcast</th><th>Peak viewers</th><th>Chat</th><th>Live sales</th><th>Replay sales</th><th>Free</th><th>Refunds</th><th>Commission</th></tr></thead>
+          <tbody>${streams.map(r => `<tr>
+            <td><b>${esc(r.title)}</b><small>${esc(r.game || 'No linked game')} · ${r.startedAt ? date(r.startedAt) : 'Earlier replay'}</small>
+            ${r.testSales || r.testRefunds ? `<small>Test · ${r.testSales} sales · ${money(r.testCents)} commission · ${r.testRefunds} refunds</small>` : ''}</td>
+            <td>${r.peak}</td><td>${r.messages}</td><td>${r.sales-r.replaySales}</td><td>${r.replaySales}</td><td>${r.claims}</td><td>${r.refunds}</td><td>${money(r.paidCents+r.pendingCents)}</td>
+          </tr>`).join('')}</tbody></table></div>` : '<p>Your first broadcast will appear here once it goes live.</p>'}
+      </section>
+      <h2>All creator earnings</h2>
+      <section class="my-games" id="myGames"></section>
+    </div>`;
+    bindReferralLinks(root, games);
+    await renderMyGames(root.querySelector('#myGames'));
+  },
+};
+
 export async function render(root, _, query) {
   applyUserState(await api.state());
   if (!state.creator.canPublish) return renderLocked(root);
@@ -167,6 +259,7 @@ export async function render(root, _, query) {
     <div class="pub-head">
       <div><div class="eyebrow">vibe-games publish --prototype</div><h1>Ship your vibe-coded game</h1>
       <p class="muted">You prompted it, you played it, you fixed the weird bug at 2am. Now share it, free or at a price you set. Any HTML/JS/WebGL game plays here in one click. Zip it, tell us how it was vibed, publish.</p>
+      <p><a class="btn btn-play" href="/dashboard" data-link>Creator dashboard →</a></p>
       <p class="pub-guide-link"><a href="/developers" data-link>New here? Read the creator guide →</a> <span class="muted small">SDK reference, packaging, pricing and the ${pct()} revenue share.</span></p></div>
       <ol class="pub-steps"><li class="on" data-s="1"><b>1</b>Vibe it<small>Your AI + our SDK</small></li><li data-s="2"><b>2</b>Package<small>.zip with manifest.json</small></li><li data-s="3"><b>3</b>Describe<small>Store page + the vibe</small></li><li data-s="4"><b>4</b>Ship<small>Reviewed, then live</small></li></ol>
     </div>
@@ -516,10 +609,10 @@ async function renderPayouts(el) {
     </div>
     ${p.enabled ? (p.ready
       ? '<button class="btn btn-ghost btn-sm" id="poDash">Open Stripe dashboard</button>'
-      : `<p class="muted small">You get ${pct()} of net revenue on every sale, sent by Stripe to your bank. ${t.pendingCents ? 'Money you’ve already earned is waiting and goes out as soon as setup is done.' : ''}</p>
+      : `<p class="muted small">You get ${pct()} of net revenue on sales of your games, sent by Stripe to your bank. ${t.pendingCents ? 'Money you’ve already earned is waiting and goes out as soon as setup is done.' : ''}</p>
         <div class="po-setup">${p.connected ? '' : `<label class="f"><span>Country you’ll be paid in</span><select id="poCountry">${countryOptions(p.payoutCountries ?? [p.platformCountry]).map(([c, n]) => `<option value="${c}" ${c === p.platformCountry ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}
         <button class="btn btn-buy" id="poGo">${p.connected ? 'Continue setup with Stripe' : 'Set up payouts with Stripe'}</button></div>`)
-      : '<p class="muted small">Sales are being recorded. Payouts switch on once the site owner connects Stripe.</p>'}
+      : '<p class="muted small">Demo wallet sales are for testing and never pay out.</p>'}
   </section>`;
   el.querySelector('#poGo')?.addEventListener('click', async (e) => {
     e.target.disabled = true;

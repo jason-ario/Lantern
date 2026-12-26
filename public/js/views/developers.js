@@ -89,6 +89,7 @@ function earnSection(share, pct) {
           <li><b>Updates are free to ship.</b> Publish as many versions as you like; each is reviewed before it replaces the live one. Owners get every update at no extra cost.</li>
           <li><b>Track sales in Publish → Your games.</b> Each game shows its sales and your share.</li>
         </ul>
+        <div class="dv-note"><span class="dv-pill">Streaming</span><div>Choose Gameplay when you <a href="/broadcast" data-link>start a stream</a>. Earn ${Math.round(state.features.streamerShare * 100)}% of net revenue when viewers buy another publisher’s game through your live stream, replay or referral link. This comes from the platform share. In your <a href="/dashboard" data-link>creator dashboard</a>, choose a paid game and select <b>Create and copy link</b>. Share it with a commission disclosure. The last valid link for that game earns credit in the same tab unless the buyer checks out directly from a broadcast.</div></div>
         <div class="dv-note"><span class="dv-pill">Payouts</span><div><b>Paid out through Stripe.</b> Your share is ${pct} of <em>net</em> revenue: the price minus sales tax/VAT and the card processing fee. Set up payouts once under Publish → Payouts (Stripe verifies your identity and bank). Each sale is then sent to you automatically; anything you earn before setup is held and sent when you finish. Refunded sales are reversed. Details in the <a href="/legal/creators" data-link>Creator Agreement</a>.</div></div>
       </div>
       <div class="dv-calc panel" id="calc">

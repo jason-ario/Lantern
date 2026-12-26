@@ -18,16 +18,29 @@ export function afterPurchase(g) {
   );
 }
 
-export async function openCheckout(g, { inGame = false, onPurchased, onBeforeRedirect } = {}) {
+// Keep the last validated link per game through sign-in, reloads and demo play.
+const referrals = new Map();
+export function referralFor(id, validated) {
+  const key = 'vibe.referral.' + id;
+  if (validated) {
+    referrals.set(id, validated);
+    try { sessionStorage.setItem(key, validated); } catch {}
+  }
+  if (referrals.has(id)) return referrals.get(id);
+  try { return sessionStorage.getItem(key) || undefined; } catch { return undefined; }
+}
+
+export async function openCheckout(g, { inGame = false, stream, onPurchased, onBeforeRedirect } = {}) {
   if (state.offline) { toast("You're offline — purchases need a connection", { kind: 'error' }); return; }
   if (!state.user) {
-    openAuth({ mode: 'signup', reason: `Create a free account (or sign in) to get ${g.title}. Your games are tied to your account.`, onDone: () => openCheckout(g, { inGame, onPurchased, onBeforeRedirect }) });
+    openAuth({ mode: 'signup', reason: `Create a free account (or sign in) to get ${g.title}. Your games are tied to your account.`, onDone: () => openCheckout(g, { inGame, stream, onPurchased, onBeforeRedirect }) });
     return;
   }
+  const referral = stream ? undefined : referralFor(g.id);
   let r;
-  try { r = await api.checkout(g.id); } catch (err) {
+  try { r = await api.checkout(g.id, stream, referral); } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
-      openAuth({ mode: 'signup', reason: `Create an account (or sign in) to buy ${g.title}. Purchases are permanent and tied to your account.`, onDone: () => openCheckout(g, { inGame, onPurchased, onBeforeRedirect }) });
+      openAuth({ mode: 'signup', reason: `Create an account (or sign in) to buy ${g.title}. Purchases are permanent and tied to your account.`, onDone: () => openCheckout(g, { inGame, stream, onPurchased, onBeforeRedirect }) });
       return;
     }
     toast(esc(err.message), { kind: 'error' });
@@ -46,10 +59,10 @@ export async function openCheckout(g, { inGame = false, onPurchased, onBeforeRed
     location.href = r.redirectUrl; // Stripe-hosted checkout
     return;
   }
-  mockCheckout(g, { inGame, onPurchased });
+  mockCheckout(g, { inGame, stream, referral, onPurchased });
 }
 
-function mockCheckout(g, { inGame, onPurchased }) {
+function mockCheckout(g, { inGame, stream, referral, onPurchased }) {
   modal(`
     <div class="co">
       <div class="co-head"><h3>Checkout</h3><button class="icon-btn" data-close aria-label="Close">${icons.close}</button></div>
@@ -77,7 +90,7 @@ function mockCheckout(g, { inGame, onPurchased }) {
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner"></span> Processing…';
         try {
-          await Promise.all([purchase(g.id), new Promise((r) => setTimeout(r, 650))]);
+          await Promise.all([purchase(g.id, stream, referral), new Promise((r) => setTimeout(r, 650))]);
         } catch (err) {
           btn.disabled = false;
           btn.textContent = 'Try again';

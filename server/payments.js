@@ -24,10 +24,10 @@ const STRIPE_VERSION = '2025-08-27.basil';
 
 export const stripeEnabled = () => !!STRIPE_SECRET_KEY;
 
-export async function stripe(method, path, form) {
+export async function stripe(method, path, form, idempotencyKey) {
   const res = await fetch(`${STRIPE_API_BASE}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}), Authorization: `Bearer ${STRIPE_SECRET_KEY}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form && method !== 'GET' ? new URLSearchParams(form) : undefined,
   });
   const json = await res.json().catch(() => ({}));
@@ -103,12 +103,12 @@ export const createAccountLink = (account, refreshUrl, returnUrl) => stripe('POS
 export const createLoginLink = (account) => stripe('POST', `/v1/accounts/${encodeURIComponent(account)}/login_links`, {});
 export const payoutsReady = (acct) => acct?.capabilities?.transfers === 'active';
 
-export function createTransfer({ amount, destination, chargeId, orderId, currency = CURRENCY }) {
+export function createTransfer({ earningId, amount, destination, chargeId, orderId, currency = CURRENCY }) {
   const form = { amount: String(amount), currency, destination, transfer_group: orderId, 'metadata[orderId]': orderId };
   if (chargeId) form.source_transaction = chargeId; // funds become available with the charge
-  return stripe('POST', '/v1/transfers', form);
+  return stripe('POST', '/v1/transfers', form, earningId);
 }
-export const reverseTransfer = (transferId) => stripe('POST', `/v1/transfers/${encodeURIComponent(transferId)}/reversals`, {});
+export const reverseTransfer = (transferId) => stripe('POST', `/v1/transfers/${encodeURIComponent(transferId)}/reversals`, {}, `reverse-${transferId}`);
 export const createRefund = (paymentIntentId, orderId) => stripe('POST', '/v1/refunds', { payment_intent: paymentIntentId, 'metadata[orderId]': orderId });
 
 // Stripe-Signature: t=timestamp,v1=hex(hmac_sha256(secret, `${t}.${rawBody}`))
